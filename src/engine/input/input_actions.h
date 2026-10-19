@@ -1,4 +1,5 @@
-/* Input contexts and actions (input_actions.cpp; the plan: docs/input-contexts-plan.md).
+/* Input contexts and actions (input_actions.cpp, a context per file in contexts/; the plan:
+ * docs/input-contexts-plan.md).
  *
  * Readers ask whether an ACTION of a CONTEXT is pressed, never which button: Input_Pressed(ICTX_MENU, MA_CONFIRM).
  * Only the context on top of the stack sees input. Filled once a frame from the devices InputMgr polled (end of
@@ -10,28 +11,17 @@
 #include "sdw_types.h"
 
 /* who owns the input */
-enum InputContextId { ICTX_GAMEPLAY, ICTX_MENU, ICTX_DEFUSE, ICTX_CINEMATIC, ICTX_DANCE, ICTX_CANNON, ICTX_COUNT};
+enum InputContextId { ICTX_GAMEPLAY, ICTX_MENU, ICTX_DEFUSE, ICTX_CINEMATIC, ICTX_DANCE, ICTX_CANNON, ICTX_CATAPULT, ICTX_TELESCOPE, ICTX_COUNT};
 
-/* each context's own actions */
-enum GameplayAction {
-    GA_JUMP,
-    GA_RUN,
-    GA_ACTION,
-    GA_SNEAK,
-    GA_LOOK,
-    GA_ITEMWHEEL,
-    GA_CAM_LEFT,
-    GA_CAM_RIGHT,
-    GA_MAP,
-    GA_PAUSE,
-    GA_STOP_RUN, /* no binding: the gameplay hook presses it when the movement key opposite a tap-run is pressed */
-    GA_COUNT
-};
-enum MenuAction { MA_UP, MA_DOWN, MA_LEFT, MA_RIGHT, MA_CONFIRM, MA_BACK, MA_COUNT };
-enum DefuseAction { DA_TOP, DA_RIGHT, DA_LEFT, DA_BOTTOM, DA_COUNT }; /* the mine's four symbols, as on the pad */
-enum CinematicAction { CA_SKIP, CA_COUNT };
-enum DanceAction { DN_TOP, DN_RIGHT, DN_LEFT, DN_BOTTOM, DN_COUNT }; /* Level 12's dance steps (the ghosts' track), as on the pad */
-enum CannonAction { CN_FIRE, CN_EXIT, CN_COUNT }; /* CanonSimple's aiming */
+/* each context's own actions and axes, in its header (contexts/ctx_*.h; its tables in contexts/ctx_*.cpp) */
+#include "contexts/ctx_gameplay.h"
+#include "contexts/ctx_menu.h"
+#include "contexts/ctx_defuse.h"
+#include "contexts/ctx_cinematic.h"
+#include "contexts/ctx_dance.h"
+#include "contexts/ctx_cannon.h"
+#include "contexts/ctx_catapult.h"
+#include "contexts/ctx_telescope.h"
 
 #define INPUT_MAX_ACTIONS 16
 #define INPUT_MAX_BINDINGS 4 /* per action: e.g. two keys, a controller button and the d-pad */
@@ -83,10 +73,6 @@ struct InputBindingRef {
  * strongest of the axis's bindings this frame - a stick through the game's round dead zone (Pad_AnalogToStick), or
  * four keys / the d-pad as ±256 (±181 on a diagonal), as ScnControllable::ReadPad builds it. Input_AxisDelta gives the
  * mouse's motion this frame for an axis bound to the mouse (the orbit camera's two inputs, kept apart). */
-enum GameplayAxis { GX_MOVE, GX_LOOK, GX_COUNT };
-/* the cannon: CX_AIM the sticks and the mouse (a speed / a distance), CX_STEP the movement keys and the d-pad (the
- * disc's d-pad aiming, which speeds up while held) */
-enum CannonAxis { CX_AIM, CX_STEP, CX_COUNT };
 
 #define INPUT_MAX_AXES 4
 #define INPUT_MAX_AXIS_BINDINGS 3

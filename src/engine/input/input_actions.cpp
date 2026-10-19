@@ -13,6 +13,8 @@
  * a preset of the options screen) is in use. They are kept apart from the context's own bindings (all
  * INPUT_MAX_BINDINGS of them, from its defaults table), and both count. A context stops following once its readers
  * have moved over and its bindings are edited and saved here.
+ *
+ * The contexts themselves are data, one per file (contexts/ctx_*.cpp, input_context.h); this file is the engine.
  */
 #include "sdw_types.h"
 #include "sdw_enums.h"
@@ -31,180 +33,18 @@ extern s32 g_dtRawMs;
 extern u8 g_camInvertJoystick; /* objects/camera.cpp: the right stick's left / right inverted */
 extern s32 g_rawTimeMs;        /* the real time in ms, unscaled, unpaused (time.cpp) */
 
-#define KEY(k) {SRC_KEY, k}
-#define MOUSE(b) {SRC_MOUSE, b}
-#define PAD(slot) {SRC_PAD_BUTTON, slot}                    /* on every controller */
-#define PAD_ON(family, slot) {SRC_PAD_BUTTON, slot, family} /* only on that family (INPUT_FAMILY_*) */
-#define DPAD(d) {SRC_PAD_DPAD, d}
-#define AXIS_POS(a) {SRC_PAD_AXIS_POS, a}
-#define AXIS_NEG(a) {SRC_PAD_AXIS_NEG, a}
-#define NONE {SRC_NONE, 0}
+#include "input_context.h"
 
-/* where a following context's action is on the PlayStation pad */
-enum {
-    FOLLOW_NONE,
-    FOLLOW_SLOT, /* a fixed slot (INPUT_BIND_*) */
-    FOLLOW_MASK, /* the slot g_inputMap[arg] currently points at (the remappable actions) */
-};
-struct InputFollow {
-    u8 kind;
-    u8 arg;
-};
-
-struct InputContextDef {
-    const char *name;
-    u8 actionCount;
-    const char *const *actionNames;
-    const InputBindingRef (*defaults)[INPUT_MAX_BINDINGS];
-    const InputFollow *followsSlot; /* per action, or 0: the context has its own bindings only */
-    u8 autoRepeat;                  /* held actions repeat (Input_Repeat) */
-    u8 axisCount;
-    const char *const *axisNames;
-    const InputAxisBindingRef (*axisDefaults)[INPUT_MAX_AXIS_BINDINGS];
-    s8 followsMoveKeys; /* the axis whose binding 0 is rebuilt from the game's movement keys (keyTable 12..15); -1 */
-    /* custom logic after the bindings are read (and before the edges, the swallowing and the repeats): it may set or
-     * clear action bits in *down, actions no single binding can express. Called every frame, also when the context is
-     * not on top (*down is 0 then): a chance to forget its state. 0 for most contexts */
-    void (*postProcess)(u8 ctx, u32 *down);
-    /* the defaults with Legacy Controls on (the disc's layout); 0: the same as `defaults` */
-    const InputBindingRef (*legacyDefaults)[INPUT_MAX_BINDINGS];
-    const InputAxisBindingRef (*legacyAxisDefaults)[INPUT_MAX_AXIS_BINDINGS];
-    /* the CfgGame value its bindings are saved in (Input_SaveBindings); 0: not saved */
-    const char *saveName;
-};
-
-#define AXIS_KEYS(u, r, d, l) {AXSRC_KEYS, {u, r, d, l}}
-#define AXIS(src) {src, {0, 0, 0, 0}}
-#define AXIS_NONE AXIS(AXSRC_NONE)
-
-/* ---- the contexts ---- */
-
-static const char *const s_gameplayNames[GA_COUNT] = {"JUMP",  "RUN",   "ACTION", "SNEAK", "LOOK", "WHEEL",
-                                                      "CAM-L", "CAM-R", "MAP",    "PAUSE", "STOP"};
-/* the context's own bindings, besides the game's that it follows (s_gameplayFollow) */
-static const InputBindingRef s_gameplayDefaults[GA_COUNT][INPUT_MAX_BINDINGS] = {
-    /* GA_JUMP      */ {INPUT_KEY(DIK_SPACE), INPUT_PAD(INPUT_PAD_SOUTH), NONE, NONE},
-    /* GA_RUN       */ {INPUT_KEY(DIK_Z), INPUT_PAD(INPUT_PAD_EAST), NONE, NONE},
-    /* GA_ACTION    */ {INPUT_MOUSE(0), INPUT_KEY(DIK_X), INPUT_PAD(INPUT_PAD_WEST), NONE},
-    /* GA_SNEAK     */ {INPUT_KEY(DIK_LSHIFT), INPUT_PAD(INPUT_BIND_R1), NONE, NONE},
-    /* GA_LOOK      */ {INPUT_KEY(DIK_C), INPUT_PAD(INPUT_BIND_L3), NONE, NONE},
-    /* GA_ITEMWHEEL */ {INPUT_KEY(DIK_LMENU), INPUT_PAD(INPUT_BIND_L1), NONE, NONE},
-    /* GA_CAM_LEFT  */ {INPUT_KEY(DIK_Q), INPUT_PAD(INPUT_BIND_L2), NONE, NONE},
-    /* GA_CAM_RIGHT */ {INPUT_KEY(DIK_E), INPUT_PAD(INPUT_BIND_R2), NONE, NONE},
-    /* GA_MAP       */ {INPUT_KEY(DIK_TAB), INPUT_PAD(INPUT_BIND_SELECT), NONE, NONE},
-    /* GA_PAUSE     */ {INPUT_KEY(DIK_ESCAPE), INPUT_PAD(INPUT_BIND_START), NONE, NONE},
-    /* GA_STOP_RUN  */ {NONE, NONE, NONE, NONE}, /* pressed by Gameplay_PostProcess only */
-};
-/* Legacy Controls: the disc's keyboard layout (DefKConf.BSC; sneak on C, the port's change: macOS takes Ctrl + the
- * arrows), the arrows to move. The controller as in the new controls */
-static const InputBindingRef s_gameplayLegacyDefaults[GA_COUNT][INPUT_MAX_BINDINGS] = {
-    /* GA_JUMP      */ {INPUT_KEY(DIK_SPACE), INPUT_PAD(INPUT_PAD_WEST), NONE, NONE},
-    /* GA_RUN       */ {INPUT_KEY(DIK_Z), INPUT_PAD(INPUT_PAD_EAST), NONE, NONE},
-    /* GA_ACTION    */ {INPUT_KEY(DIK_X), INPUT_PAD(INPUT_PAD_SOUTH), NONE, NONE},
-    /* GA_SNEAK     */ {INPUT_KEY(DIK_C), INPUT_PAD(INPUT_BIND_R1), NONE, NONE},
-    /* GA_LOOK      */ {INPUT_KEY(DIK_LSHIFT), INPUT_PAD(INPUT_PAD_NORTH), NONE, NONE},
-    /* GA_ITEMWHEEL */ {INPUT_KEY(DIK_LMENU), INPUT_PAD(INPUT_BIND_L1), NONE, NONE},
-    /* GA_CAM_LEFT  */ {INPUT_KEY(DIK_A), INPUT_PAD(INPUT_BIND_L2), NONE, NONE},
-    /* GA_CAM_RIGHT */ {INPUT_KEY(DIK_S), INPUT_PAD(INPUT_BIND_R2), NONE, NONE},
-    /* GA_MAP       */ {INPUT_KEY(DIK_F12), INPUT_PAD(INPUT_BIND_SELECT), NONE, NONE},
-    /* GA_PAUSE     */ {INPUT_KEY(DIK_ESCAPE), INPUT_PAD(INPUT_BIND_START), NONE, NONE},
-    /* GA_STOP_RUN  */ {NONE, NONE, NONE, NONE},
-};
-
-/* the remappable actions through g_inputMap (ScnControllable::ReadPad's g_padMasks indices: 4 camera left .. 11
- * jump); Select and Start are fixed */
-static const InputFollow s_gameplayFollow[GA_COUNT] = {
-    {FOLLOW_MASK, 4 + 11}, {FOLLOW_MASK, 4 + 9}, {FOLLOW_MASK, 4 + 10}, {FOLLOW_MASK, 4 + 7}, {FOLLOW_MASK, 4 + 8},
-    {FOLLOW_MASK, 4 + 6},  {FOLLOW_MASK, 4 + 4}, {FOLLOW_MASK, 4 + 5},  {FOLLOW_SLOT, INPUT_BIND_SELECT},
-    {FOLLOW_SLOT, INPUT_BIND_START}, {FOLLOW_NONE, 0},
-};
-
-static const char *const s_menuNames[MA_COUNT] = {"UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK"};
-/* the menus' own keys (InputMgr::Poll reads the arrows, Enter and Esc outside the binding table), the d-pad and the
- * left stick, Cross / Triangle as Pad_MenuPressed tests them */
-static const InputBindingRef s_menuDefaults[MA_COUNT][INPUT_MAX_BINDINGS] = {
-    /* MA_UP      */ {KEY(DIK_UP), DPAD(PLATFORM_DPAD_UP), AXIS_NEG(1), NONE},
-    /* MA_DOWN    */ {KEY(DIK_DOWN), DPAD(PLATFORM_DPAD_DOWN), AXIS_POS(1), NONE},
-    /* MA_LEFT    */ {KEY(DIK_LEFT), DPAD(PLATFORM_DPAD_LEFT), AXIS_NEG(0), NONE},
-    /* MA_RIGHT   */ {KEY(DIK_RIGHT), DPAD(PLATFORM_DPAD_RIGHT), AXIS_POS(0), NONE},
-    /* Nintendo pads confirm with A (east) and go back with B (south); the others as the PlayStation game */
-    /* MA_CONFIRM */ {KEY(DIK_RETURN), PAD(INPUT_PAD_SOUTH), PAD_ON(INPUT_FAMILY_NINTENDO, INPUT_PAD_EAST), NONE},
-    /* MA_BACK    */ {KEY(DIK_ESCAPE), PAD(INPUT_PAD_NORTH), PAD_ON(INPUT_FAMILY_NINTENDO, INPUT_PAD_SOUTH), NONE},
-};
-
-static const char *const s_defuseNames[DA_COUNT] = {"TOP", "RIGHT", "LEFT", "BOTTOM"};
-
-static const InputBindingRef s_defuseDefaults[DA_COUNT][INPUT_MAX_BINDINGS] = {
-        /* DA_TOP    */ {NONE, KEY(DIK_W), PAD(INPUT_BIND_TRIANGLE), DPAD(PLATFORM_DPAD_UP)},
-        /* DA_RIGHT  */ {NONE, KEY(DIK_D), PAD(INPUT_BIND_CIRCLE), DPAD(PLATFORM_DPAD_RIGHT)},
-        /* DA_LEFT   */ {NONE, KEY(DIK_A), PAD(INPUT_BIND_SQUARE), DPAD(PLATFORM_DPAD_LEFT)},
-        /* DA_BOTTOM */ {NONE, KEY(DIK_S), PAD(INPUT_BIND_CROSS), DPAD(PLATFORM_DPAD_DOWN)},
-};
-
-
-
-/* Move: binding 0 is the game's movement keys (rebuilt every frame), then the left stick and the d-pad (the game
- * reads no d-pad in play: this context's own). Look: the right stick and the mouse */
-static const char *const s_gameplayAxisNames[GX_COUNT] = {"MOVE", "LOOK"};
-static const InputAxisBindingRef s_gameplayAxisDefaults[GX_COUNT][INPUT_MAX_AXIS_BINDINGS] = {
-    /* GX_MOVE */ {AXIS_KEYS(DIK_W, DIK_D, DIK_S, DIK_A), AXIS(AXSRC_PAD_LEFT_STICK), AXIS(AXSRC_PAD_DPAD)},
-    /* GX_LOOK */ {AXIS(AXSRC_PAD_RIGHT_STICK), AXIS(AXSRC_MOUSE), AXIS_NONE},
-};
-
-static void Gameplay_PostProcess(u8 ctx, u32 *down);
-
-static const InputAxisBindingRef s_gameplayLegacyAxisDefaults[GX_COUNT][INPUT_MAX_AXIS_BINDINGS] = {
-    /* GX_MOVE */ {AXIS_KEYS(DIK_UP, DIK_RIGHT, DIK_DOWN, DIK_LEFT), AXIS(AXSRC_PAD_LEFT_STICK), AXIS(AXSRC_PAD_DPAD)},
-    /* GX_LOOK */ {AXIS(AXSRC_PAD_RIGHT_STICK), AXIS(AXSRC_MOUSE), AXIS_NONE},
-};
-
-static const char *const s_cineNames[CA_COUNT] = {"SKIP"};
-static const InputBindingRef s_cineDefaults[CA_COUNT][INPUT_MAX_BINDINGS] = {
-    {KEY(DIK_ESCAPE), PAD(INPUT_BIND_START), PAD(INPUT_BIND_CROSS), NONE}};
-
-/* the dance's four steps: the defusal's keys, the face buttons and the d-pad */
-static const char *const s_danceNames[DN_COUNT] = {"TOP", "RIGHT", "LEFT", "BOTTOM"};
-static const InputBindingRef s_danceDefaults[DN_COUNT][INPUT_MAX_BINDINGS] = {
-    /* DN_TOP    */ {KEY(DIK_W), PAD(INPUT_BIND_TRIANGLE), DPAD(PLATFORM_DPAD_UP), NONE},
-    /* DN_RIGHT  */ {KEY(DIK_D), PAD(INPUT_BIND_CIRCLE), DPAD(PLATFORM_DPAD_RIGHT), NONE},
-    /* DN_LEFT   */ {KEY(DIK_A), PAD(INPUT_BIND_SQUARE), DPAD(PLATFORM_DPAD_LEFT), NONE},
-    /* DN_BOTTOM */ {KEY(DIK_S), PAD(INPUT_BIND_CROSS), DPAD(PLATFORM_DPAD_DOWN), NONE},
-};
-
-/* the cannon's aiming: fire on the gameplay Action's keys and button, leave on the right mouse button, Backspace or
- * the north button (Triangle, as on the disc) */
-static const char *const s_cannonNames[CN_COUNT] = {"FIRE", "EXIT"};
-static const InputBindingRef s_cannonDefaults[CN_COUNT][INPUT_MAX_BINDINGS] = {
-    /* CN_FIRE */ {MOUSE(0), KEY(DIK_X), PAD(INPUT_PAD_WEST), NONE},
-    /* CN_EXIT */ {MOUSE(1), KEY(DIK_BACK), PAD(INPUT_PAD_NORTH), NONE},
-};
-/* Legacy Controls: fire where the legacy Action is (X, the south button); no mouse */
-static const InputBindingRef s_cannonLegacyDefaults[CN_COUNT][INPUT_MAX_BINDINGS] = {
-    /* CN_FIRE */ {KEY(DIK_X), PAD(INPUT_PAD_SOUTH), NONE, NONE},
-    /* CN_EXIT */ {KEY(DIK_BACK), PAD(INPUT_PAD_NORTH), NONE, NONE},
-};
-
-static const char *const s_cannonAxisNames[CX_COUNT] = {"AIM", "STEP"};
-static const InputAxisBindingRef s_cannonAxisDefaults[CX_COUNT][INPUT_MAX_AXIS_BINDINGS] = {
-    /* CX_AIM  */ {AXIS(AXSRC_MOUSE), AXIS(AXSRC_PAD_RIGHT_STICK), AXIS_NONE},
-    /* CX_STEP */ {AXIS_KEYS(DIK_W, DIK_D, DIK_S, DIK_A), AXIS(AXSRC_PAD_DPAD), AXIS_NONE},
-};
-/* Legacy Controls: the disc's layout, no mouse (it is not captured then); the arrows, as the legacy Move */
-static const InputAxisBindingRef s_cannonLegacyAxisDefaults[CX_COUNT][INPUT_MAX_AXIS_BINDINGS] = {
-    /* CX_AIM  */ {AXIS(AXSRC_PAD_RIGHT_STICK), AXIS_NONE, AXIS_NONE},
-    /* CX_STEP */ {AXIS_KEYS(DIK_UP, DIK_RIGHT, DIK_DOWN, DIK_LEFT), AXIS(AXSRC_PAD_DPAD), AXIS_NONE},
-};
-
-static const InputContextDef s_contexts[ICTX_COUNT] = {
-    {"GAMEPLAY", GA_COUNT, s_gameplayNames, s_gameplayDefaults, 0, 0, GX_COUNT, s_gameplayAxisNames,
-     s_gameplayAxisDefaults, -1, Gameplay_PostProcess, s_gameplayLegacyDefaults, s_gameplayLegacyAxisDefaults,
-     "InputGameplay"},
-    {"MENU", MA_COUNT, s_menuNames, s_menuDefaults, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0},
-    {"DEFUSE", DA_COUNT, s_defuseNames, s_defuseDefaults, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0},
-    {"CINEMATIC", CA_COUNT, s_cineNames, s_cineDefaults, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0},
-    {"DANCE", DN_COUNT, s_danceNames, s_danceDefaults, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0},
-    {"CANNON", CN_COUNT, s_cannonNames, s_cannonDefaults, 0, 0, CX_COUNT, s_cannonAxisNames, s_cannonAxisDefaults, -1,
-     0, s_cannonLegacyDefaults, s_cannonLegacyAxisDefaults, 0},
+/* the contexts, in the order of InputContextId: each one's definition is in its own file (contexts/ctx_*.cpp) */
+static const InputContextDef *const s_contexts[ICTX_COUNT] = {
+    &g_inputCtxGameplay, /* ICTX_GAMEPLAY */
+    &g_inputCtxMenu,     /* ICTX_MENU */
+    &g_inputCtxDefuse,   /* ICTX_DEFUSE */
+    &g_inputCtxCinematic, /* ICTX_CINEMATIC */
+    &g_inputCtxDance,    /* ICTX_DANCE */
+    &g_inputCtxCannon,   /* ICTX_CANNON */
+    &g_inputCtxCatapult, /* ICTX_CATAPULT */
+    &g_inputCtxTelescope, /* ICTX_TELESCOPE */
 };
 
 /* ---- the state ---- */
@@ -269,7 +109,7 @@ static InputBindingRef Input_GameKeyFor(u8 slot)
 /* a following context's followed bindings, rebuilt from the game's: the key / mouse button, the controller button */
 static void Input_Follow(u8 ctx)
 {
-    const InputContextDef *def = &s_contexts[ctx];
+    const InputContextDef *def = s_contexts[ctx];
     u8 a, slot;
     for (a = 0; a < def->actionCount; a++) {
         const InputFollow *f = &def->followsSlot[a];
@@ -291,7 +131,7 @@ void Input_ResetBindings(u8 ctx)
     u8 legacy;
     if (!Input_ValidContext(ctx))
         return;
-    def = &s_contexts[ctx];
+    def = s_contexts[ctx];
     legacy = g_legacyControls && def->legacyDefaults;
     memcpy(s_state[ctx].bindings, legacy ? def->legacyDefaults : def->defaults,
            def->actionCount * INPUT_MAX_BINDINGS * sizeof(InputBindingRef));
@@ -350,10 +190,15 @@ static u16 Input_Digital(u8 up, u8 right, u8 down, u8 left, s32 *x, s32 *y)
     return (*x || *y) ? 256 : 0;
 }
 
-static u8 Input_KeyDown(u16 code)
+u8 Input_KeyDown(u16 code)
 {
     InputDevice *kb = (InputDevice *)g_inputMgr.keyboard;
     return kb && code && code < kb->buttonCount && kb->buttonDown[code];
+}
+
+const InputAxisBindingRef *Input_AxisBinding(u8 ctx, u8 axis, u8 k)
+{
+    return &s_state[ctx].axisBindings[axis][k];
 }
 
 /* one axis binding: its vector and strength (stick-like sources), or its motion (the mouse) */
@@ -391,7 +236,7 @@ static u16 Input_AxisBindingValue(const InputAxisBindingRef *b, s32 *x, s32 *y, 
 /* a context's axes this frame: the strongest stick-like binding, the sum of the mouse ones */
 static void Input_UpdateAxes(u8 c)
 {
-    const InputContextDef *def = &s_contexts[c];
+    const InputContextDef *def = s_contexts[c];
     u8 ax, k, i;
     if (def->followsMoveKeys >= 0) { /* the game's movement keys: keyTable up, right, down, left */
         InputAxisBindingRef *b = &s_state[c].axisBindings[def->followsMoveKeys][0];
@@ -418,85 +263,6 @@ static void Input_UpdateAxes(u8 c)
         s_state[c].axis[ax].strength = best;
         s_state[c].axis[ax].dx = dx;
         s_state[c].axis[ax].dy = dy;
-    }
-}
-
-/* ---- the gameplay context's custom logic ----
- * Running by repeated taps on a movement key (the new controls; not with Legacy Controls): the same key pressed
- * GP_RUN_TAPS times, each within GP_TAP_GAP_MS of the one before, the last one then held. The game keeps running
- * while the run button is TAPPED (Wolf::RunTapCheck: each tap 0.1 to 0.75 s after the last keeps the run, a faster one
- * cancels it, none ends it), so while the key is held GA_RUN is pressed for one frame every GP_RUN_TAP_MS; letting the
- * key go stops the taps and the Wolf, no longer steered, stops.
- * Stopping: while the key run with is held, or within the game's run window after it was let go, pressing the opposite
- * movement key presses GA_STOP_RUN (the Wolf brakes instead of turning round at a run) and counts as no tap.
- * The movement keys are the Move axis's (its binding 0: the game's, InputMgr keyTable 12..15), so rebinding Move moves
- * this too. (The same logic as InputMgr_TapRun, which feeds the game's g_pad until ScnControllable::ReadPad reads the
- * actions.) */
-#define GP_RUN_TAPS 3       /* the presses that start a run */
-#define GP_TAP_GAP_MS 300   /* the longest gap between two of them */
-#define GP_RUN_TAP_MS 400   /* inside the game's window of 0.1 to 0.75 s (WolfMoveBank params[5], params[6]) */
-#define GP_RUN_AFTER_MS 750 /* the game's run window: a run lasts this long after the last run tap */
-#define GP_NONE 0xff
-
-static struct {
-    u8 wasDown[4];  /* the movement keys last frame: up, right, down, left (the Move axis's order) */
-    u8 tapSlot;     /* the movement key tapped last, when, and its presses in a row so far */
-    s32 tapTime;
-    u8 tapCount;
-    u8 runSlot;     /* the key held after its taps: running while it is held; GP_NONE none */
-    s32 runTapTime; /* when GA_RUN was last pressed for it */
-    u8 dirSlot;     /* the key the run is in, kept after the key is let go, for the stop */
-    s32 dirTime;    /* when that key was last held */
-} s_tapRun = {{0, 0, 0, 0}, GP_NONE, 0, 0, GP_NONE, 0, GP_NONE, 0};
-
-static void Gameplay_ForgetTapRun()
-{
-    s_tapRun.tapSlot = s_tapRun.runSlot = s_tapRun.dirSlot = GP_NONE;
-    s_tapRun.tapCount = 0;
-}
-
-static void Gameplay_PostProcess(u8 ctx, u32 *down)
-{
-    const InputAxisBindingRef *keys = &s_state[ctx].axisBindings[GX_MOVE][0];
-    u8 slot, held;
-    s32 now = g_rawTimeMs;
-    if (!Input_IsTop(ctx) || g_legacyControls || keys->source != AXSRC_KEYS) {
-        Gameplay_ForgetTapRun(); /* a menu or a minigame on top: no run carried past it */
-        for (slot = 0; slot < 4; slot++)
-            s_tapRun.wasDown[slot] = 0;
-        return;
-    }
-    for (slot = 0; slot < 4; slot++) {
-        held = Input_KeyDown(keys->keys[slot]);
-        if (held && !s_tapRun.wasDown[slot]) {
-            if (s_tapRun.dirSlot != GP_NONE && slot == ((s_tapRun.dirSlot + 2) & 3) && now >= s_tapRun.dirTime &&
-                now - s_tapRun.dirTime <= GP_RUN_AFTER_MS) {
-                *down |= 1u << GA_STOP_RUN; /* the opposite key: stop, and no tap counted from this press */
-                Gameplay_ForgetTapRun();
-            } else {
-                if (slot == s_tapRun.tapSlot && now - s_tapRun.tapTime >= 0 && now - s_tapRun.tapTime <= GP_TAP_GAP_MS)
-                    s_tapRun.tapCount++;
-                else
-                    s_tapRun.tapCount = 1; /* another key, or too late: counting again from this press */
-                if (s_tapRun.tapCount >= GP_RUN_TAPS) {
-                    s_tapRun.runSlot = s_tapRun.dirSlot = slot;
-                    s_tapRun.runTapTime = now - GP_RUN_TAP_MS; /* the first tap at once */
-                    s_tapRun.tapCount = 0;
-                }
-                s_tapRun.tapSlot = slot;
-                s_tapRun.tapTime = now;
-            }
-        }
-        s_tapRun.wasDown[slot] = held;
-    }
-    if (s_tapRun.runSlot != GP_NONE && !Input_KeyDown(keys->keys[s_tapRun.runSlot]))
-        s_tapRun.runSlot = GP_NONE; /* let go: no more taps */
-    if (s_tapRun.runSlot == GP_NONE)
-        return;
-    s_tapRun.dirTime = now; /* the opposite key stops the run until GP_RUN_AFTER_MS after this */
-    if (now - s_tapRun.runTapTime >= GP_RUN_TAP_MS || now < s_tapRun.runTapTime) {
-        s_tapRun.runTapTime = now;
-        *down |= 1u << GA_RUN; /* one frame: a tap */
     }
 }
 
@@ -559,7 +325,7 @@ void Input_UpdateActions()
     u8 c, a, k, over;
     s_padFamily = Input_FamilyOfPad(Platform_JoystickFamily());
     for (c = 0; c < ICTX_COUNT; c++) {
-        const InputContextDef *def = &s_contexts[c];
+        const InputContextDef *def = s_contexts[c];
         u32 down = 0;
         if (!s_state[c].initialised) {
             Input_ResetBindings(c);
@@ -684,7 +450,7 @@ u8 Input_PadFamily()
 u8 Input_FindBinding(u8 ctx, u8 action, u8 wantPad, InputBindingRef *out)
 {
     u8 k, over;
-    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx].actionCount)
+    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx]->actionCount)
         return 0;
     over = Input_ActionHasFamilyBindings(ctx, action);
     for (k = 0; k < INPUT_MAX_BINDINGS; k++) {
@@ -707,7 +473,7 @@ u8 Input_FindBinding(u8 ctx, u8 action, u8 wantPad, InputBindingRef *out)
 /* one of the context's own bindings (the followed ones are the game's, set in the game's controls) */
 void Input_Rebind(u8 ctx, u8 action, u8 slot, InputBindingRef b)
 {
-    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx].actionCount || slot >= INPUT_MAX_BINDINGS)
+    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx]->actionCount || slot >= INPUT_MAX_BINDINGS)
         return;
     if (!s_state[ctx].initialised)
         Input_ResetBindings(ctx);
@@ -727,7 +493,7 @@ static u8 Input_IsKeySource(u8 source)
 u8 Input_KeyBinding(u8 ctx, u8 action, InputBindingRef *out)
 {
     u8 k;
-    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx].actionCount)
+    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx]->actionCount)
         return 0;
     for (k = 0; k < INPUT_MAX_BINDINGS; k++)
         if (Input_IsKeySource(s_state[ctx].bindings[action][k].source)) {
@@ -741,7 +507,7 @@ u8 Input_KeyBinding(u8 ctx, u8 action, InputBindingRef *out)
 static InputAxisBindingRef *Input_MoveKeys(u8 ctx)
 {
     u8 k;
-    if (!Input_ValidContext(ctx) || !s_contexts[ctx].axisCount)
+    if (!Input_ValidContext(ctx) || !s_contexts[ctx]->axisCount)
         return 0;
     for (k = 0; k < INPUT_MAX_AXIS_BINDINGS; k++)
         if (s_state[ctx].axisBindings[0][k].source == AXSRC_KEYS)
@@ -760,7 +526,7 @@ static void Input_GiveOldKey(u8 ctx, InputBindingRef taken, InputBindingRef old,
 {
     InputAxisBindingRef *keys = Input_MoveKeys(ctx);
     u8 a, k;
-    for (a = 0; a < s_contexts[ctx].actionCount; a++) {
+    for (a = 0; a < s_contexts[ctx]->actionCount; a++) {
         if (a == exceptAction)
             continue;
         for (k = 0; k < INPUT_MAX_BINDINGS; k++) {
@@ -779,7 +545,7 @@ void Input_RebindKey(u8 ctx, u8 action, InputBindingRef key)
 {
     InputBindingRef old = NONE;
     u8 k, placed = 0;
-    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx].actionCount || !Input_IsKeySource(key.source))
+    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx]->actionCount || !Input_IsKeySource(key.source))
         return;
     key.family = INPUT_FAMILY_ANY;
     Input_KeyBinding(ctx, action, &old);
@@ -841,7 +607,7 @@ u8 Input_SaveBindings(u8 ctx)
     const InputContextDef *def;
     u8 data[INPUT_SAVE_MAX], *p = data, a, k, i;
     SaveKey *key;
-    if (!Input_ValidContext(ctx) || !(def = &s_contexts[ctx])->saveName || !(key = Save_OpenKey("CfgGame")))
+    if (!Input_ValidContext(ctx) || !(def = s_contexts[ctx])->saveName || !(key = Save_OpenKey("CfgGame")))
         return 0;
     *p++ = INPUT_SAVE_VERSION;
     *p++ = def->actionCount;
@@ -874,7 +640,7 @@ u8 Input_LoadBindings(u8 ctx)
     unsigned type = 0, size = sizeof(data);
     u8 a, k, i, ok;
     SaveKey *key;
-    if (!Input_ValidContext(ctx) || !(def = &s_contexts[ctx])->saveName || !Save_KeyExists("CfgGame") ||
+    if (!Input_ValidContext(ctx) || !(def = s_contexts[ctx])->saveName || !Save_KeyExists("CfgGame") ||
         !(key = Save_OpenKey("CfgGame")))
         return 0;
     ok = Save_QueryValue(key, def->saveName, &type, data, &size) == SAVE_OK && type == 3 && size >= 5 &&
@@ -906,8 +672,8 @@ void Input_ForgetBindings(u8 ctx)
     u8 none = 0; /* version 0: read as no save */
     if (!Input_ValidContext(ctx))
         return;
-    if (s_contexts[ctx].saveName && (key = Save_OpenKey("CfgGame")) != 0) {
-        Save_SetValue(key, s_contexts[ctx].saveName, 3 /* REG_BINARY */, &none, 1);
+    if (s_contexts[ctx]->saveName && (key = Save_OpenKey("CfgGame")) != 0) {
+        Save_SetValue(key, s_contexts[ctx]->saveName, 3 /* REG_BINARY */, &none, 1);
         Save_CloseKey(key);
     }
     Input_ResetBindings(ctx);
@@ -915,22 +681,22 @@ void Input_ForgetBindings(u8 ctx)
 
 const char *Input_ContextName(u8 ctx)
 {
-    return Input_ValidContext(ctx) ? s_contexts[ctx].name : "?";
+    return Input_ValidContext(ctx) ? s_contexts[ctx]->name : "?";
 }
 
 u8 Input_ActionCount(u8 ctx)
 {
-    return Input_ValidContext(ctx) ? s_contexts[ctx].actionCount : 0;
+    return Input_ValidContext(ctx) ? s_contexts[ctx]->actionCount : 0;
 }
 
 const char *Input_ActionName(u8 ctx, u8 action)
 {
-    return action < Input_ActionCount(ctx) ? s_contexts[ctx].actionNames[action] : "?";
+    return action < Input_ActionCount(ctx) ? s_contexts[ctx]->actionNames[action] : "?";
 }
 
 u16 Input_Axis2D(u8 ctx, u8 axis, s32 *x, s32 *y)
 {
-    if (!Input_ValidContext(ctx) || axis >= s_contexts[ctx].axisCount) {
+    if (!Input_ValidContext(ctx) || axis >= s_contexts[ctx]->axisCount) {
         *x = *y = 0;
         return 0;
     }
@@ -941,7 +707,7 @@ u16 Input_Axis2D(u8 ctx, u8 axis, s32 *x, s32 *y)
 
 void Input_AxisDelta(u8 ctx, u8 axis, s32 *dx, s32 *dy)
 {
-    if (!Input_ValidContext(ctx) || axis >= s_contexts[ctx].axisCount) {
+    if (!Input_ValidContext(ctx) || axis >= s_contexts[ctx]->axisCount) {
         *dx = *dy = 0;
         return;
     }
@@ -951,12 +717,12 @@ void Input_AxisDelta(u8 ctx, u8 axis, s32 *dx, s32 *dy)
 
 u8 Input_AxisCount(u8 ctx)
 {
-    return Input_ValidContext(ctx) ? s_contexts[ctx].axisCount : 0;
+    return Input_ValidContext(ctx) ? s_contexts[ctx]->axisCount : 0;
 }
 
 const char *Input_AxisName(u8 ctx, u8 axis)
 {
-    return axis < Input_AxisCount(ctx) ? s_contexts[ctx].axisNames[axis] : "?";
+    return axis < Input_AxisCount(ctx) ? s_contexts[ctx]->axisNames[axis] : "?";
 }
 
 /* ---- debugging ---- */
@@ -965,14 +731,14 @@ void Input_DebugLine(char *out, int size)
 {
     u8 top = Input_TopContext(), a;
     static const char *const familyTags[] = {"", " XB", " PS", " NIN", " PAD"};
-    int n = snprintf(out, size, "IN %u:%s%s", (unsigned)s_depth, s_contexts[top].name,
+    int n = snprintf(out, size, "IN %u:%s%s", (unsigned)s_depth, s_contexts[top]->name,
                      s_padFamily < sizeof(familyTags) / sizeof(familyTags[0]) ? familyTags[s_padFamily] : "");
-    if (s_contexts[top].axisCount && s_state[top].axis[0].strength)
-        n += snprintf(out + n, size - n, " %s %d %d", s_contexts[top].axisNames[0], (int)s_state[top].axis[0].x,
+    if (s_contexts[top]->axisCount && s_state[top].axis[0].strength)
+        n += snprintf(out + n, size - n, " %s %d %d", s_contexts[top]->axisNames[0], (int)s_state[top].axis[0].x,
                       (int)s_state[top].axis[0].y);
-    for (a = 0; a < s_contexts[top].actionCount && n > 0 && n < size; a++)
+    for (a = 0; a < s_contexts[top]->actionCount && n > 0 && n < size; a++)
         if (s_state[top].cur >> a & 1)
-            n += snprintf(out + n, size - n, " %s", s_contexts[top].actionNames[a]);
+            n += snprintf(out + n, size - n, " %s", s_contexts[top]->actionNames[a]);
 }
 
 void Input_DebugCycleContexts()

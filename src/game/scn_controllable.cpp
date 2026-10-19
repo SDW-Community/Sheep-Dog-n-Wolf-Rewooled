@@ -13,6 +13,7 @@ u32 Anim_Start(Instance *, Animator *, u16, u32);
 #define SDW_MEMBERS_ScnObject inline void GetSolidBoxes(u32 &count, CollBox *&box);
 
 #include "sdw_enums.h"
+#include "scenaric_props.h" /* CLASSID_ROBOT */
 #include "sdw_classes.h"
 #define SDW_INLINE_INSTANCE_INST 1
 #include "../objects/instance_inlines.h"
@@ -743,6 +744,38 @@ static void Wolf_DrawActionPromptIcon()
                          24 + g_pCurFont->lineHeight / 2, g_screenLayerBase + 7, 1);
 }
 
+/* the panels of Hud_DrawControlPanels (interface.h), laid out as the action prompt: the button icons in the label's
+ * leading cells (one, or two with a "/" between), the label one gap after, the purple crayon panel behind (31 tall,
+ * HUD_CONTROL_PANEL_STEP apart). No appear animation: they come with the device */
+#define HUD_CONTROL_PANEL_STEP 40
+void Hud_DrawControlPanels(u8 ctx, const HudControlRow *rows, u8 count, s32 top, s32 layer)
+{
+    HudElement hud(HudElement::Start, HudElement::Start);
+    char text[64];
+    s32 i, cells, width, textY, iconY;
+    Text_SetFont(FONT_GAME);
+    for (i = 0; i < count; i++, top += HUD_CONTROL_PANEL_STEP) {
+        cells = rows[i].action2 == HUD_CONTROL_NONE ? 1 : 3; /* icon, or icon "/" icon */
+        Str_Concat2(text, cells == 1 ? " " : "   ", rows[i].label);
+        width = Str_Length(text) * g_pCurFont->glyphWidth + ACTION_PROMPT_ICON_GAP;
+        textY = top + 8;
+        iconY = textY + g_pCurFont->lineHeight / 2;
+        Text_SetWindow(g_screenLayerBase + layer + 1, 32 + ACTION_PROMPT_ICON_GAP, textY, width + 20, 40, 1);
+        Text_PrintFmt(text);
+        Hud_EndBox_stub();
+        HudPrompt_DrawAction(ctx, rows[i].action, 32 + g_pCurFont->glyphWidth / 2, iconY, g_screenLayerBase + layer, 1);
+        if (cells == 3) {
+            /* the "/" in the middle cell and the second icon in the third, at the first icon's offset */
+            Text_SetWindow(g_screenLayerBase + layer + 1, 32 + g_pCurFont->glyphWidth, textY, g_pCurFont->glyphWidth, 40, 1);
+            Text_PrintFmt("/");
+            Hud_EndBox_stub();
+            HudPrompt_DrawAction(ctx, rows[i].action2, 32 + g_pCurFont->glyphWidth * 2 + g_pCurFont->glyphWidth / 2,
+                                 iconY, g_screenLayerBase + layer, 1);
+        }
+        g_spriteCrayon2.Draw(g_screenLayerBase + layer + 2, 16, top, width + 48, top + 31, g_uiTintColor, 0);
+    }
+}
+
 /* action-prompt text, icon and panel animation. The original read the held action and the view prompt as the 3rd
  * and 4th words of the context block, after the 8-byte ActionHit; on 64-bit the ActionHit is 16 bytes and those words
  * are its target pointer, so the caller passes the two fields. */
@@ -783,7 +816,10 @@ void Wolf::DrawActionPrompt(ActionHit *primary, s32 heldAction, s32 viewPrompt, 
         Text_SetFont(FONT_GAME);
         if (!actionPromptText[0] || g_gameTimeMs > actionPromptTimeMs + 500) {
             Str_Copy(actionPromptText, w.text);
-            s_actionPromptAction = w.view ? GA_LOOK : w.sneak ? GA_SNEAK : GA_ACTION;
+            /* the view prompt is the Wolf's Look, or the robot's "deactivate" while it is driven (Robot's
+             * MSG_DRAW_PROMPT draws it through here with ctxPromptExtra 1) */
+            s_actionPromptAction = w.view ? (GetClassId() == CLASSID_ROBOT ? GA_EXIT_ROBOT : GA_LOOK)
+                                          : w.sneak ? GA_SNEAK : GA_ACTION;
             actionPromptTimeMs = g_gameTimeMs;
             g_actionPromptWidth = (Str_Length(w.label) + 1) * g_pCurFont->glyphWidth + ACTION_PROMPT_ICON_GAP;
             if (g_actionPromptWidth > 450)

@@ -7751,7 +7751,7 @@ public:
     virtual void Update();                         // Telescope_Update (override)
     virtual sptr HandleMessage(ScnObject *sender, u32 msgId, void *arg); // Telescope_HandleMessage (override)
     virtual void Reset();                          // Telescope_Reset (override)
-    s32 UpdateView(Pad *);
+    s32 UpdateView();
     u8 state;                                      // TelescopeState: 0 viewing, 1 just started (mask drawn, input next frame), 2 idle
     u16 focal;                                     // camera focal passed to Camera_StartScripted = focal[mode]
     s16 basePitch;                                 // always 0 (msg 1)

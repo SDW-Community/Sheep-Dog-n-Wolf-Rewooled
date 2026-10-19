@@ -200,6 +200,9 @@ inline void Input_Clear(s32 *input)
 /* INST_F_TINT (0x10), the tint override. */
 #define SDW_INLINE_SCNOBJECT_SETTINTED_S32 1
 #include "../engine/scenaric_inlines.h"
+#include "../engine/input/contexts/ctx_gameplay.h"
+#include "../engine/input/input_actions.h"
+
 #undef SDW_INLINE_SCNOBJECT_SETTINTED_S32
 
 /* The four words of the controller state (stickX, stickY, stickMag, padBits at +0xc8) cleared through a pointer
@@ -239,7 +242,7 @@ s32 Robot::UpdateCamera(Pad *pad)
     RobotStateDesc *desc;
     s32 bringBack;
     desc = &g_robotStateTable[state];
-    if (!(pad->cur.buttons & ~g_padMasks[8]) && (pad->prev.buttons & ~g_padMasks[8]) && !(g_gameFlags & GF_BIT0) &&
+    if (Input_Pressed(ICTX_GAMEPLAY, GA_EXIT_ROBOT) && !(g_gameFlags & GF_BIT0) &&
         !Map_IsOpen() && !g_camDebugMode) {
         if (suspender && suspender->HandleMessage(this, MSG_FREEZE, 0)) {
             robotFlags |= ROBOT_F_CONTROLLED;

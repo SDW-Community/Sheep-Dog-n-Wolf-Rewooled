@@ -30,6 +30,18 @@ void Dialogue_StopVoice();
 void Fade_DrawOverlay(bool white, u8 level, s16 *rect);
 void Hud_DrawCannonMask();
 void Hud_DrawCannonControls(); /* the cannons' Fire / Exit panels (ICTX_CANNON), top-left (canonsimple.cpp) */
+/* one panel of Hud_DrawControlPanels: the button of `action` - or of `action` / `action2`, as "A / D" - then the
+ * label (upper case, the game font's) */
+struct HudControlRow {
+    u8 action;
+    u8 action2; /* HUD_CONTROL_NONE: one button */
+    const char *label;
+};
+#define HUD_CONTROL_NONE 0xff
+/* the controls of a context (ICTX_*) while a device has the input: a crayon panel per row, one under the other from
+ * `top` at the left of the screen, drawn as Ralph's action prompt (scn_controllable.cpp). `layer`: the icons'
+ * (g_screenLayerBase + layer; the text one behind, the panel two), in front of an overlay drawn further back */
+void Hud_DrawControlPanels(u8 ctx, const HudControlRow *rows, u8 count, s32 top, s32 layer = 7);
 void Hud_DrawTelescopeMask(bool);
 void Interface_Init();
 void Letterbox_Update();

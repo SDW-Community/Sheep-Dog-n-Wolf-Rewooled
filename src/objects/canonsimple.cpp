@@ -50,10 +50,6 @@ void Camera_StartScripted(ScnObject *, Camera *, u16, u16, u16, Vec3s *, u16, u3
 #undef SDW_INLINE_FREE_SCREENHEIGHTS32
 #include "../engine/input/input_actions.h"
 #include "../platform/platform.h"
-#include "../engine/hud/hud_prompt.h"
-#include "../engine/text.h"
-extern u32 g_uiTintColor;
-u16 Str_Length(const char *);
 /* the mouse's aim speed, a share of the orbit camera's sensitivity (g_camMouseSensitivity, angle units per pixel):
  * aiming wants a finer hand than looking around */
 #define CS_MOUSE_SCALE 0.5f
@@ -260,27 +256,11 @@ static void CanonSimple_DrawCrosshair()
     Ui_DrawFlatRect(g_screenLayerBase, cx - 1, cy + 2, cx + 1, cy + 5, 0xffffff); /* bottom */
 }
 
-#define CS_PROMPT_GAP 6 /* as ACTION_PROMPT_ICON_GAP (scn_controllable.cpp): icon cell to label */
-
-/* the cannons' controls (this one's aiming, CanonSheep's with Ralph inside): two crayon panels top-left, one under
- * the other, drawn as Ralph's action prompt (the button icon in the label's leading space, the text, the purple
- * panel behind) */
+/* the cannons' controls (this one's aiming, CanonSheep's with Ralph inside), top-left */
 void Hud_DrawCannonControls()
 {
-    static const struct { u8 action; const char *label; } rows[2] = {{CN_FIRE, " FIRE"}, {CN_EXIT, " EXIT"}};
-    HudElement hud(HudElement::Start, HudElement::Start);
-    s32 i, top, width;
-    Text_SetFont(FONT_GAME);
-    for (i = 0; i < 2; i++) {
-        top = 16 + i * 40; /* a 31-tall panel, 9 between */
-        width = Str_Length(rows[i].label) * g_pCurFont->glyphWidth + CS_PROMPT_GAP;
-        Text_SetWindow(g_screenLayerBase + 8, 32 + CS_PROMPT_GAP, top + 8, width + 20, 40, 1);
-        Text_PrintFmt(rows[i].label);
-        Hud_EndBox_stub();
-        HudPrompt_DrawAction(ICTX_CANNON, rows[i].action, 32 + g_pCurFont->glyphWidth / 2,
-                             top + 8 + g_pCurFont->lineHeight / 2, g_screenLayerBase + 7, 1);
-        g_spriteCrayon2.Draw(g_screenLayerBase + 9, 16, top, width + 48, top + 31, g_uiTintColor, 0);
-    }
+    static const HudControlRow rows[2] = {{CN_FIRE, HUD_CONTROL_NONE, "FIRE"}, {CN_EXIT, HUD_CONTROL_NONE, "EXIT"}};
+    Hud_DrawControlPanels(ICTX_CANNON, rows, 2, 16);
 }
 
 /* the aim step of one stick axis this frame, for a value past the dead zone (-256..256, not 0). With

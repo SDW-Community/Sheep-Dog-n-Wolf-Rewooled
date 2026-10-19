@@ -100,6 +100,9 @@ inline CollBox *ScnObject::GetFirstModelBox()
 #undef SDW_INLINE_LAUNCHARC_INITCOEFFICIENTS_S32_S32_S32_S32_S32_S32_S32_S32_S32
 #undef SDW_INLINE_LAUNCHARC_STEP_S32_S16_S16_S16
 #define ABS_VALUE(v) ((v) >= 0 ? (v) : -(v))
+#include "../engine/input/input_actions.h"
+/* the catapult Ralph works (ICTX_CATAPULT): pushed and popped in Catapult::SetState, only by it */
+static Catapult *s_catapultOwner;
 void Catapult::PostLoadInit()
 {
     s32 differenceZ, deltaX, span;
@@ -109,6 +112,7 @@ void Catapult::PostLoadInit()
     CollBox *modelBoxes;
     void *recordData;
     recordData = record;
+    s_catapultOwner = 0; /* a level left while working it: Input_ResetContexts already emptied the stack */
     SetState(CAT_ST_IDLE);
     armAngle = 0;
     power = 0;
@@ -255,6 +259,16 @@ void Catapult::SetState(u8 value)
 {
     state = value;
     stateJustEntered = 1;
+    if (value == CAT_ST_OPERATED) {
+        if (!s_catapultOwner) { /* Ralph takes the catapult: it owns the input until he lets go; the press that got
+                                 * him on is ignored until released */
+            Input_PushContext(ICTX_CATAPULT);
+            s_catapultOwner = this;
+        }
+    } else if (s_catapultOwner == this) { /* leaving it, whichever way: let go, launched, reset */
+        Input_PopContext(ICTX_CATAPULT);
+        s_catapultOwner = 0;
+    }
     switch (value) {
         case CAT_ST_THROW:
             Sound_Play(SND_CATAPULT_FIRE, this, 255, SNDF_NO_RETRIGGER, 4096);
@@ -475,6 +489,13 @@ s32 Catapult::SweepThrown(ScnObject *object, Vec3s *delta)
     delta->z = w.parts[0].z + w.parts[1].z + w.parts[2].z;
     return w.count;
 }
+/* the controls under the power gauge's panel (which ends at powerGauge.h + 16): the left / right buttons to adjust
+ * the power, the one to let go */
+static void Catapult_DrawControls(s32 gaugeHeight)
+{
+    static const HudControlRow rows[2] = {{CT_LEFT, CT_RIGHT, "ADJUST"}, {CT_EXIT, HUD_CONTROL_NONE, "EXIT"}};
+    Hud_DrawControlPanels(ICTX_CATAPULT, rows, 2, gaugeHeight + 24);
+}
 void Catapult::Update()
 {
     s16 step;
@@ -497,10 +518,10 @@ void Catapult::Update()
         case CAT_ST_OPERATED:
             UpdatePowerInput();
             DrawPowerGauge();
+            Catapult_DrawControls(powerGauge.h);
             UpdateBucketBox();
             ScanBucket(1);
-            if (!(g_pad.cur.buttons & ~g_inputMap[INPUT_SLOT_CROSS]) &&
-                (g_pad.prev.buttons & ~g_inputMap[INPUT_SLOT_CROSS]) && !stateJustEntered) {
+            if (Input_Pressed(ICTX_CATAPULT, CT_EXIT) && !stateJustEntered) {
                 if (wolfFrozen) {
                     g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
                     wolfFrozen = 0;
@@ -688,12 +709,13 @@ void Catapult::UpdatePowerInput()
         s32 x, y;
     } w;
     w.x = w.y = 0;
-    if (g_pad.cur.typeLen.type == PADTYPE_ANALOG)
-        Pad_StickToDeadzonedAxes(g_pad.cur.leftX, g_pad.cur.leftY, &w.x, &w.y);
+    /* the left stick by how far it is pushed (ICTX_CATAPULT's CPX_POWER, -256..256); while it is still, the keys
+     * and the d-pad at full speed, right over left */
+    Input_Axis2D(ICTX_CATAPULT, CPX_POWER, &w.x, &w.y);
     if (!(w.x | w.y)) {
-        if (!(g_pad.cur.buttons & ~(u16)~PAD_RIGHT))
+        if (Input_Held(ICTX_CATAPULT, CT_RIGHT))
             w.x = 256;
-        else if (!(g_pad.cur.buttons & ~(u16)~PAD_LEFT))
+        else if (Input_Held(ICTX_CATAPULT, CT_LEFT))
             w.x = -256;
     }
     if (w.x) {
