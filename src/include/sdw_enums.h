@@ -2199,7 +2199,7 @@ enum ChronometerMsg {
 
 // Cine.flags +0x8b4 (Cine_Start arg 2). Default 0x0c000000 from Cine_Construct. Only bits read in this module are listed
 enum CineFlags {
-    CINE_REQUIRE_CONFIRM = 0x1,  // start only on a confirm press edge (Pad_MenuPressed(0xBFFF)) while the Wolf is in ACTBOX; played is never set, so it can be replayed. Unused in retail data (no trigger in any WAR sets it)
+    CINE_REQUIRE_CONFIRM = 0x1,  // start only on a press of Ralph's Action (ICTX_GAMEPLAY GA_ACTION; the disc: Cross) while the Wolf is in ACTBOX; played is never set, so it can be replayed. Unused in retail data (no trigger in any WAR sets it)
     CINE_CAM_CUT_IN = 0x2,  // camera cuts into the cutscene instead of gliding: Cine::Update and Cine::RunOpcodes pass (~flags >> 1) & 3 as Camera_StartScripted's CAMSCR_BLEND_IN/BLEND_OUT bits (cine_update.cpp, cine2.cpp; camera.cpp), so a set bit clears BLEND_IN (verified)
     CINE_CAM_CUT_OUT = 0x4,  // camera cuts out of the cutscene instead of gliding: the same (~flags >> 1) & 3, bit 0x4 clears BLEND_OUT (verified)
     CINE_RELATIVE_TO_WOLF = 0x10,  // worldOffset = Wolf.pos - first position key of the Wolf's track; cleared if the Wolf has no position track
@@ -2207,7 +2207,7 @@ enum CineFlags {
     CINE_LETTERBOX = 0x20,  // Dialogue_SetBoxActive(1) at start, 0 at stop/reset
     CINE_RESTORE_ACTORS = 0x40,  // save actor pos/rot/visibility/anim at load, restore at finish
     CINE_HAS_TEXT = 0x80,  // CINnnTEXT is resolved with Text_GetClassString(manager) and passed as Cine_Start's text
-    CINE_NO_WOLF_FREEZE = 0x200,  // no Wolf msg 0xe/0xf, and the skip-button test is skipped
+    CINE_NO_WOLF_FREEZE = 0x200,  // no Wolf msg 0xe/0xf, no ICTX_CINEMATIC (Ralph keeps his input), and the skip-button test is skipped
     CINE_NO_INPUT = 0x800,  // Cine_Update skips all skip and dialogue handling
     CINE_LEVEL_EXIT = 0x1000,  // Fade_StartLevelExit at endTriggerMs; sets g_levelExitFlags |= 1 in Cine_Finish
     CINE_REPEATABLE = 0x2000,  // played is not set, so the trigger fires again whenever the Wolf is in ACTBOX with no cinematic active (8 triggers in Lvl-16, flags 0x680E/0x640E)

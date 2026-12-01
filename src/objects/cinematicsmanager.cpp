@@ -28,6 +28,7 @@ extern Wolf *g_pWolf;
 #include "../engine/cine.h"
 #include "../engine/id_list.h"
 #include "../engine/input.h"
+#include "../engine/input/input_actions.h"
 
 /* the cinematic header's static copy of the 9-byte opcode stride table (src/engine/cine.cpp, g_cineOpStride). */
 static u8 s_cineOpStride[9] = {0, 8, 8, 4, 2, 2, 4, 2, 2};
@@ -116,8 +117,8 @@ void CinematicsManager::Update()
             w.pos.z >= w.box->min.z && w.pos.z <= w.box->max.z) {
             if (!g_pWolf->InstFlags(INST_F_ATTACHED) || g_pWolf->GetParent()->GetClassId() != CLASSID_SAM) {
                 w.flags = triggers[w.index].flags;
-                if (triggers[w.index].flags & CINE_REQUIRE_CONFIRM) {
-                    if (Pad_MenuPressed((u16)~PAD_CROSS)) {
+                if (triggers[w.index].flags & CINE_REQUIRE_CONFIRM) { /* on Ralph's Action (the disc: Cross) */
+                    if (Input_Pressed(ICTX_GAMEPLAY, GA_ACTION)) {
                         StartTrigger(w.cineId, w.flags, triggers[w.index].cineBox, triggers[w.index].sheepBox,
                                      triggers[w.index].text);
                         triggers[w.index].started = 1;

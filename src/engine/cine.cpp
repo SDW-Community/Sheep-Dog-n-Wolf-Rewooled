@@ -32,6 +32,7 @@ static u8 g_cineOpStride3[9] = {0, 8, 8, 4, 2, 2, 4, 2, 2};
 #include "scn_tools.h"
 #include "interface.h"
 #include "input.h"
+#include "input/input_actions.h"
 #include "fade.h"
 #include "../objects/camera.h"
 #include "prompt.h"
@@ -53,7 +54,8 @@ void Camera_StartScripted(ScnObject *owner, Camera *cam, u16 rotX, u16 rotY, u16
 /* starts cinematic id: freezes the Wolf (msg 0xe) unless flags & 0x200, takes the level's default boxes
  * when none are given and the flags ask for them, loads and resolves the script, with flags & 0x10 plays it relative
  * to the Wolf (worldOffset = Wolf position - his first position key; no key clears the flag), opens the letterbox,
- * with flags & 0x4000 mutes the sound effects, and rewinds. */
+ * with flags & 0x4000 mutes the sound effects, and rewinds. With the Wolf frozen the cinematic owns the input
+ * (ICTX_CINEMATIC, until Stop): the press that started it does nothing in it, nor in the game after it. */
 void Cine::Start(u32 id, u32 startFlags, Box *box, Box *sheep, void *text, const CineDialogue *dlg)
 {
     Vec3s *key;
@@ -67,6 +69,9 @@ void Cine::Start(u32 id, u32 startFlags, Box *box, Box *sheep, void *text, const
         wolfFrozen = g_pWolf->HandleMessage(0, MSG_FREEZE, 0);
     else
         wolfFrozen = 0;
+    Input_PopContext(ICTX_CINEMATIC); /* one entry, should a cinematic start over a running one */
+    if (!(startFlags & CINE_NO_WOLF_FREEZE))
+        Input_PushContext(ICTX_CINEMATIC);
     unk8dc = 0;
     if (sheep == 0 && (flags & CINE_AUTO_SHEEP_BBOX))
         sheep = FindCinSheepBBox();
@@ -96,12 +101,14 @@ void Cine::Start(u32 id, u32 startFlags, Box *box, Box *sheep, void *text, const
     cameraHeld = 1;
 }
 
-/* ends the cinematic: unfreezes the Wolf, Finish (restores the actors, the level exit with flags & 0x1000),
- * restores the sound effects and the letterbox, marks the player idle, releases the camera and closes any prompt */
+/* ends the cinematic: unfreezes the Wolf, gives the input back, Finish (restores the actors, the level exit with
+ * flags & 0x1000), restores the sound effects and the letterbox, marks the player idle, releases the camera and closes
+ * any prompt */
 void Cine::Stop()
 {
     if (!(flags & CINE_NO_WOLF_FREEZE) && wolfFrozen)
         g_pWolf->HandleMessage(0, MSG_UNFREEZE, 0);
+    Input_PopContext(ICTX_CINEMATIC);
     Finish();
     if (flags & CINE_SUSPEND_ACTIVE_SCRIPT)
         Sound_SetSfxVolume(savedSfxVolume);

@@ -1,6 +1,5 @@
 /*
- * The stride table is defined here (a header static) and the pad words the skip test reads (g_padMasks,
- * g_padCurButtons, g_padPrevButtons) are macros for the element / fields they are (see there). Opcodes
+ * The stride table is defined here (a header static); the skip is the cinematic input context's (SkipPressed). Opcodes
  * (CineRecord.opcode): 1 position key, 2 rotation key, 3 animation, 4/5 visibility flicker (two phases), 6 camera focal
  * scale, 7/8 attach/detach (two phases). A key is a u16 time word (low 14 bits: the key's time in 16 ms units; top 2
  * bits: 1 step / 2 interpolate) followed by its payload.
@@ -35,16 +34,11 @@ static u8 g_cineOpStride2[9] = {0, 8, 8, 4, 2, 2, 4, 2, 2};
 #include "scn_tools.h"
 #include "interface.h"
 #include "input.h"
+#include "input/input_actions.h"
 #include "fade.h"
 #include "../objects/camera.h"
 #include "prompt.h"
 extern Wolf *g_pWolf;
-/* The pad words below are not objects of their own: g_padMasks is &g_inputMap[4] and the two button words are fields of
- * g_pad, all defined by the Input object. Spelled as the element / fields they are, they compile to the same addresses
- * and leave no undefined symbol for the link. */
-#define g_padMasks (g_inputMap + 4)           /* active-low button masks; [10] = action */
-#define g_padCurButtons (g_pad.cur.buttons)
-#define g_padPrevButtons (g_pad.prev.buttons)
 extern void *g_dialogueCurText;
 
 extern TextScroll g_textScroll;
@@ -56,9 +50,19 @@ void Dialogue_SetBoxActive(s32 active);
 void Camera_StartScripted(ScnObject *owner, Camera *cam, u16 rotX, u16 rotY, u16 rotZ, Vec3s *pos, u16 focal, u32 mode,
                           s32 time);
 
+/* the skip, this frame: the cinematic context's Skip while it has the input (Cine::Start pushes it with the Wolf
+ * frozen); a cinematic that leaves Ralph his controls (CINE_NO_WOLF_FREEZE) can still skip its dialogue, on his Action
+ * (its release, as the disc) or Pause (no pause menu opens during a cinematic) */
+static u8 SkipPressed()
+{
+    if (Input_IsTop(ICTX_CINEMATIC))
+        return Input_Pressed(ICTX_CINEMATIC, CA_SKIP);
+    return Input_Released(ICTX_GAMEPLAY, GA_ACTION) || Input_Pressed(ICTX_GAMEPLAY, GA_PAUSE);
+}
+
 /* one frame of the cinematic (called while it is active). Starts the voice stream once; in dialogue mode only keeps the
  * speaker's talk/idle animation and the animation opcodes going until the text is closed. Otherwise handles the skip
- * (action or Esc; with flags & 0x1000 a skip starts the level-exit fade instead of stopping), the start of dialogue mode,
+ * (SkipPressed; with flags & 0x1000 a skip starts the level-exit fade instead of stopping), the start of dialogue mode,
  * then steps every record whose keys are not used up and applies it, drives the scripted camera, advances the clock and
  * stops when no record is live any more. The opcode bodies of cases 2, 3, 6 and 7/8 are written out here as in the
  * original, which has them inline while calling Cine_OpStartAnim, Cine_KeyAtLast etc. out of line elsewhere in the same
@@ -121,8 +125,7 @@ void Cine::Update()
     shown = g_dialogueShownFlags.all & DLGSHOWN_SHOWN;
     if (!(flags & CINE_NO_INPUT)) {
         if (dialogueText != 0 && !(g_pProgress->optionFlags & OPT_GATE) &&
-            ((!(~g_padMasks[10] & g_padCurButtons) && (~g_padMasks[10] & g_padPrevButtons)) ||
-             g_inputMgr.escPressed == 1)) {
+            SkipPressed()) {
             CaptureCamera();
             Stop();
             return;
@@ -159,8 +162,7 @@ void Cine::Update()
             return;
         }
         if (dialogueText == 0 && !(flags & CINE_NO_WOLF_FREEZE) &&
-            ((!(~g_padMasks[10] & g_padCurButtons) && (~g_padMasks[10] & g_padPrevButtons)) ||
-             g_inputMgr.escPressed == 1)) {
+            SkipPressed()) {
             if (flags & CINE_LEVEL_EXIT)
                 Fade_StartLevelExit(0x1000);
             else {

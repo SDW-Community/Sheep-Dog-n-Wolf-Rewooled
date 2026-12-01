@@ -15,6 +15,7 @@
 #include "../../platform/platform.h"
 #include "../../platform/options.h"
 #include "sdl3_shaders.h"
+#include "sdl3_postfx.h"
 
 /* d3dapp.cpp */
 long D3DApp_StartWithoutDirectDraw(D3DApp *app, u32 width, u32 height);
@@ -362,6 +363,7 @@ private:
     SDL_GPUTextureFormat depthFormat;
     SDL_GPUTexture *frames[2];
     int current;
+    Sdl3PostFx *postfx; /* the player's shader the frame goes through into the window (shaders/), or 0 */
     SDL_GPUTexture *depth;
     Sdl3Texture white; /* bound when the game has no texture set */
     Sdl3Texture font;  /* the performance overlay's glyphs, made the first time it is shown */
@@ -404,6 +406,7 @@ Sdl3RenderDevice::Sdl3RenderDevice(SDL_GPUDevice *gpu, SDL_Window *window, u32 w
     pointSampler = linearSampler = 0;
     frames[0] = frames[1] = 0;
     current = 0;
+    postfx = 0;
     depth = 0;
     SDL_zero(white);
     SDL_zero(font);
@@ -533,6 +536,8 @@ int Sdl3RenderDevice::Init()
     clearColor = clearDepth = 1;
     Flush();
     current ^= 1;
+
+    postfx = Sdl3PostFx_Load(gpu, window); /* none, or one that cannot be used: the frame is copied as it is */
     return 1;
 }
 
@@ -542,6 +547,7 @@ Sdl3RenderDevice::~Sdl3RenderDevice()
     if (commands)
         SDL_CancelGPUCommandBuffer(commands);
     SDL_WaitForGPUIdle(gpu);
+    Sdl3PostFx_Release(postfx, gpu);
     for (i = 0; i < PK_COUNT; i++)
         if (pipelines[i])
             SDL_ReleaseGPUGraphicsPipeline(gpu, pipelines[i]);
@@ -1161,19 +1167,24 @@ long Sdl3RenderDevice::Present()
                     SDL_Log("SheepD3D: offscreen test render pass failed (%s)", SDL_GetError());
                 }
             }
-            SDL_zero(blit);
-            blit.source.texture = frames[current];
-            blit.source.w = width;
-            blit.source.h = height;
-            blit.destination.texture = swapchain;
-            blit.destination.x = (swapWidth - w) / 2;
-            blit.destination.y = (swapHeight - h) / 2;
-            blit.destination.w = w;
-            blit.destination.h = h;
-            blit.load_op = SDL_GPU_LOADOP_CLEAR; /* black bars */
-            blit.clear_color.a = 1.0f;
-            blit.filter = SDL_GPU_FILTER_LINEAR;
-            SDL_BlitGPUTexture(cmd, &blit);
+            if (postfx) { /* through the player's shader (shaders/), into the same rectangle */
+                SDL_FRect dest = {(float)((swapWidth - w) / 2), (float)((swapHeight - h) / 2), (float)w, (float)h};
+                Sdl3PostFx_Draw(postfx, cmd, swapchain, frames[current], width, height, &dest, s_presentedFrames);
+            } else {
+                SDL_zero(blit);
+                blit.source.texture = frames[current];
+                blit.source.w = width;
+                blit.source.h = height;
+                blit.destination.texture = swapchain;
+                blit.destination.x = (swapWidth - w) / 2;
+                blit.destination.y = (swapHeight - h) / 2;
+                blit.destination.w = w;
+                blit.destination.h = h;
+                blit.load_op = SDL_GPU_LOADOP_CLEAR; /* black bars */
+                blit.clear_color.a = 1.0f;
+                blit.filter = SDL_GPU_FILTER_LINEAR;
+                SDL_BlitGPUTexture(cmd, &blit);
+            }
         }
     } else if (!s_swapchainWarning++) {
         SDL_Log("SheepD3D: swapchain unavailable (texture=%p, size=%ux%u)", (void *)swapchain,

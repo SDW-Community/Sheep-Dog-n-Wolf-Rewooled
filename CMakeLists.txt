@@ -475,6 +475,70 @@ target_link_libraries(SheepD3D PRIVATE
         )
 
 # ---------------------------------------------------------------------------
+# The player's post-processing shaders (shaders/*.spv next to the game's data, src/render/sdl3/sdl3_postfx.cpp):
+# SDL_shadercross turns their SPIR-V into the GPU backend's format at run time - SPIR-V as it is for Vulkan, MSL
+# through SPIRV-Cross for Metal, HLSL through SPIRV-Cross then the system's d3dcompiler_47.dll for Direct3D. Its one
+# source file is built here with SPIRV-Cross's C API and without DXC (no HLSL input), so its own CMake project and
+# submodules (SPIRV-Tools, DirectXShaderCompiler) are not needed.
+# ---------------------------------------------------------------------------
+
+set(SPIRV_CROSS_SHARED OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_STATIC ON CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_GLSL ON CACHE BOOL "" FORCE) # the HLSL and MSL backends are built on it
+set(SPIRV_CROSS_ENABLE_HLSL ON CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_MSL ON CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_CPP OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_REFLECT OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_C_API ON CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_UTIL OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_SKIP_INSTALL ON CACHE BOOL "" FORCE)
+
+# the revision SDL_shadercross's external/SPIRV-Cross submodule is at
+FetchContent_Declare(spirv_cross
+        URL
+        https://github.com/KhronosGroup/SPIRV-Cross/archive/1a6169566c73d3da552748fc372fe2bbb856e46e.tar.gz
+        URL_HASH
+        SHA256=0f295b214b164e42a1d21537c8da7b44569806c16220dda9798558edfaacd11e
+        )
+FetchContent_MakeAvailable(spirv_cross)
+
+# SPIRV-Cross reports a shader it cannot translate by throwing, and its C API turns that into an error code: its
+# targets are built with exceptions (and RTTI), which the rest of the project turns off - a bad shader file must not
+# end the game
+foreach(spirv_target spirv-cross-core spirv-cross-glsl spirv-cross-hlsl spirv-cross-msl spirv-cross-c)
+    if(TARGET ${spirv_target})
+        if(MSVC)
+            target_compile_options(${spirv_target} PRIVATE /EHsc /GR)
+        else()
+            target_compile_options(${spirv_target} PRIVATE -fexceptions -frtti -w)
+        endif()
+    endif()
+endforeach()
+
+# SOURCE_SUBDIR: fetched only (its CMakeLists.txt wants the submodules a tarball has not got)
+FetchContent_Declare(sdl_shadercross
+        URL
+        https://github.com/libsdl-org/SDL_shadercross/archive/1ff05bec573988a98ef9e0260b4da44f512b8367.tar.gz
+        URL_HASH
+        SHA256=60aae35ff71bd1d5f85b363e9d077a86bb27dd36333c42685e56c2fd541174d2
+        SOURCE_SUBDIR do-not-add
+        )
+FetchContent_MakeAvailable(sdl_shadercross)
+
+add_library(sdw_shadercross STATIC "${sdl_shadercross_SOURCE_DIR}/src/SDL_shadercross.c")
+target_include_directories(sdw_shadercross PUBLIC "${sdl_shadercross_SOURCE_DIR}/include")
+target_link_libraries(sdw_shadercross PUBLIC SDL3::Headers PRIVATE spirv-cross-c)
+set_property(TARGET sdw_shadercross PROPERTY LINKER_LANGUAGE CXX)
+if(NOT MSVC)
+    target_compile_options(sdw_shadercross PRIVATE -w)
+endif()
+
+target_sources(SheepD3D PRIVATE src/render/sdl3/sdl3_postfx.cpp)
+target_link_libraries(SheepD3D PRIVATE sdw_shadercross)
+
+# ---------------------------------------------------------------------------
 # The launcher: picks the renderer, resolution and controller, then starts the game with them as flags
 # ---------------------------------------------------------------------------
 
