@@ -13,6 +13,9 @@ plain text files and pictures in your game folder's `Languages/` folder.
 
 Your choices are kept between sessions.
 
+Without packs, the languages are the ones your copy of the game is voiced in: its own wheel's. A language your copy
+has only the text of is not listed; a pack adds it (see the notes on the game's versions, below).
+
 ## Installing a pack
 
 1. Put the pack's folder in the `Languages` folder of your game folder (beside `Levels`). Make the folder if it isn't
@@ -64,7 +67,9 @@ Languages/
 ```
 
 Everything is the pack's own. Anything it leaves out is left out: a missing line is blank in the game. The one
-exception is voices: a pack with no voices of its own speaks with the game's English voices.
+exception is voices: a pack with no voices of its own speaks with the game's voices. A pack with the name of one of
+the game's languages speaks with that language's voices, where your copy of the game has them; any other speaks with
+the game's English voices (a copy of the game with no English voices has none to give it).
 
 ## language.txt
 
@@ -75,8 +80,8 @@ voices = Português
 
 - **`name`**: the name shown on the wheel and in Settings. Without it, the folder's name is used.
 - **`voices`**: the voices this language starts with: a language's name, from the list. Without it, the pack uses its
-  own `voices/` folder. If the pack has no voices of its own, or the language named has none, the game's English voices
-  are used.
+  own `voices/` folder. If the pack has no voices of its own, or the language named has none, the game's voices are
+  used, as above: those of the game language the pack has the name of, else the English ones.
 
 ## Translating the text
 
@@ -107,7 +112,8 @@ $28$Olá... Eu s-s-sou o agricultor Porky.
 
 `voices/` holds WAV files with the game's own clip names, such as `CIN_LVL_17_OB03A.WAV`. An export with **Include
 voices** ticked copies them for you. A clip the folder doesn't have isn't played. A pack with a `voices/` folder can be
-chosen as a Voice Language in Settings.
+chosen as a Voice Language in Settings. So can a pack with the name of one of the game's languages, where your copy of
+the game has that language's voices.
 
 ## The font
 
@@ -139,15 +145,20 @@ With **Include textures** ticked, the export puts every picture with writing on 
 ## The wheel picture
 
 `wheel.png` is the pack's slice of the language wheel. The export gives you that language's own picture from the
-game, or the English one to draw over if the game has none. From a release whose wheel the launcher doesn't know, the
-export has no `wheel.png` and says so: add your own. It's a triangle: its point at the top middle is the
-wheel's centre, and its bottom edge is the wheel's rim. Any size works; the game's own are 180 × 124 or 128 × 128. A
-pack without one shows a sheep icon on its slice.
+game, or another language's to draw over if the game has none: the English one, or the first the wheel has where it
+has no English one. From a release whose wheel the launcher doesn't know, the export has no `wheel.png` and says so:
+add your own. It's a triangle: its point at the top middle is the wheel's centre, and its bottom edge is the wheel's
+rim. Any size works; the game's own are 180 × 124, 228 × 128 or 128 × 128. A pack without one shows a sheep icon on
+its slice, with a dividing line where two such slices meet.
 
 ## Notes on the game's versions
 
 - Every version has French, English, Spanish, Italian, German and Dutch text. All but the PlayStation PAL version also
   have Brazilian Portuguese.
+- The PC versions are each voiced in some of those languages only, and those are the ones on the wheel:
+  - the European disc with English, Italian, Spanish and Brazilian Portuguese;
+  - the European disc with French, German and Dutch;
+  - the North American disc with English, French, Spanish and Brazilian Portuguese.
 - An export from a PlayStation disc has no voices yet: the disc keeps them all in one file (`VOICES.XA`), and taking a
   language's voices out of it isn't added to the export yet.
 - The Portuguese fan translation ("O Ladrão de Ovelhas") is recognised: its export offers its European Portuguese,

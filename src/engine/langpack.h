@@ -25,7 +25,8 @@ void LangPack_Init(const char *gameDir);
  * its own: everything of it is its own. */
 s32 LangPack_Count();
 const char *LangPack_Name(s32 lang);     /* the name shown, as the game's text (its encoding) */
-s32 LangPack_HasVoices(s32 lang);        /* a voice language: its own voices are there */
+s32 LangPack_HasVoices(s32 lang);        /* a voice language: its own voices are there, or (a pack with a game
+                                          * language's name) the game's voices of that language */
 
 /* the text language chosen (the next level's) and the one the loaded level uses */
 s32 LangPack_ChosenText();

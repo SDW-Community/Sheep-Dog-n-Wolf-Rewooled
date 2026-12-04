@@ -125,7 +125,8 @@ struct Language {
     /* a baked-in language: one of the game's own (scene_wheel.cpp: g_sceneWheelLanguageNames), as the game reads it */
     s32 configLang = 0;   /* its language number (GameLanguage: Progress.language holds its low byte); a pack has none */
     u16 mltBlock = 0;     /* its .MLT block (Mlt_MapLanguageToBlock) */
-    std::string voiceFolder; /* its folder under Voices/ (StreamPlayer_VoiceFolder) */
+    std::string voiceFolder; /* its folder under Voices/ (StreamPlayer_VoiceFolder); a pack's: the game language's it
+                              * has the name of, "" when it is none's or the game folder has no voices of it */
     const char **saves = 0; /* its save messages, by MCardString id (g_mcardStrings, g_mcardStringsFrDeNl) */
     /* a pack, as its language.txt names them */
     std::string voices;   /* the voices it starts with ("": its own) */
@@ -551,7 +552,14 @@ void AddBakedIn(u16 blocks)
         if (!l.voiceFolder.empty() && l.voiceFolder.back() == '/')
             l.voiceFolder.pop_back();
         l.hasVoices = !FindEntry(s_gameDir + "/Voices", l.voiceFolder).empty();
-        if (Resolve(l.name) >= 0) {
+        s32 pack = Resolve(l.name);
+        if (pack >= 0) {
+            /* the pack is that language: where it has no voices of its own, it speaks with the game's voices of it
+             * (LangPack_VoicePath), and so is a voice language as the game's language was */
+            if (l.hasVoices) {
+                s_langs[pack].voiceFolder = l.voiceFolder;
+                s_langs[pack].hasVoices = true;
+            }
             Log("LangPack: the game's %s is the pack of its name", l.name.c_str());
             return;
         }
@@ -1103,22 +1111,24 @@ void LangPack_VoicePath(const char *clip, char *out, u32 size)
         return;
     }
     /* the voice language's own clip: a baked-in language's folder under Voices/, a pack's voices/; a pack with no voices
-     * of its own has the game's English voices */
+     * of its own has the game's voices of the game language it has the name of (AddBakedIn), else the game's English
+     * voices */
     const Language &l = s_langs[voices];
-    s32 number = l.dir.empty() ? l.configLang : (s32)GAME_LANG_ENGLISH;
     std::string folder = l.dir.empty() ? "" : FindEntryListed(l.dir, "voices");
     bool own = !folder.empty();
-    if (!own) {
-        std::string name = StreamPlayer_VoiceFolder(number);
-        if (!name.empty() && name.back() == '/')
-            name.pop_back();
-        folder = FindEntryListed(s_gameDir + "/Voices", name);
+    std::string game = l.voiceFolder; /* the game's folder under Voices/ */
+    if (game.empty()) {
+        game = StreamPlayer_VoiceFolder(GAME_LANG_ENGLISH);
+        if (!game.empty() && game.back() == '/')
+            game.pop_back();
     }
+    if (!own)
+        folder = FindEntryListed(s_gameDir + "/Voices", game);
     std::string file = folder.empty() ? "" : FindEntryListed(folder, clip);
     if (!file.empty())
         snprintf(out, size, "%s", file.c_str());
     else if (!own) /* where the game itself plays it from */
-        snprintf(out, size, "%s/Voices/%s%s", s_gameDir.c_str(), StreamPlayer_VoiceFolder(number), clip);
+        snprintf(out, size, "%s/Voices/%s/%s", s_gameDir.c_str(), game.c_str(), clip);
     else
         snprintf(out, size, "%s", "");
 }
