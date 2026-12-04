@@ -30,7 +30,8 @@
  * The blob shadow (DAV_IDI_IGLOMBR1) is the exception: its texels are dark greys, 0 to 8 of 31, all with the
  * semi-transparency bit (index 0 is 0x8000, black, not transparent), which the PlayStation subtracts from the ground.
  * Taken as they are it would be an opaque black square; it becomes what the PC's is, black whose transparency is
- * 15 - the grey (7 in the middle, f at the edge), on a blend page.
+ * 15 - the grey (7 in the middle, f at the edge), on a blend page added after the others, which leaves every other
+ * image where it was.
  */
 #include "psx_dav.h"
 
@@ -293,10 +294,14 @@ std::vector<u8> Convert(PsxFile &f)
         }
     }
 
+    std::vector<Image *> shades;
     for (auto &l : lists)
         if (l.first == DAV_IDI_IGLOMBR1)
             for (u32 m : l.second)
-                images[rectOf[m]].shade = images[rectOf[m]].transparent = true;
+                if (!images[rectOf[m]].shade) {
+                    images[rectOf[m]].shade = true;
+                    shades.push_back(&images[rectOf[m]]);
+                }
 
     std::vector<Image *> opaque, cutOut;
     for (Image &im : images)
@@ -305,6 +310,13 @@ std::vector<u8> Convert(PsxFile &f)
     u32 blendPages = std::max(Pack(cutOut), 1u);
     for (Image *im : cutOut)
         im->page += opaquePages;
+    /* the shadow, packed with the opaque images first so that every other image keeps its place (the retexture-psx
+     * pages were made from that layout), is moved to blend pages of its own after the others; its old place is left
+     * empty */
+    u32 shadePages = Pack(shades);
+    for (Image *im : shades)
+        im->page += opaquePages + blendPages;
+    blendPages += shadePages;
 
     Writer w;
     w.b.insert(w.b.end(), {'V', 'D', 'X', '7'});
