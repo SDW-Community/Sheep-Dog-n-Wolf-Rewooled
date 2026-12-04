@@ -19,8 +19,10 @@ void LangPack_SetLog(void (*log)(const char *text));
 void LangPack_Init(const char *gameDir);
 
 /* the languages, the list LangPack_Init builds (the wheel and Settings show it): the language packs, by folder name,
- * then the game's own languages (its table, scene_wheel.cpp), those no pack has the name of. A name is one language: a
- * pack of a game language's name is that language. A pack is a language on its own: everything of it is its own. */
+ * then the game's own languages, those no pack has the name of: its table's four (scene_wheel.cpp), then French,
+ * German and Dutch; each one the game folder has both the level text and the voices of (the languages that release
+ * is voiced in). A name is one language: a pack of a game language's name is that language. A pack is a language on
+ * its own: everything of it is its own. */
 s32 LangPack_Count();
 const char *LangPack_Name(s32 lang);     /* the name shown, as the game's text (its encoding) */
 s32 LangPack_HasVoices(s32 lang);        /* a voice language: its own voices are there */
@@ -35,8 +37,9 @@ void LangPack_ApplyChosen();             /* the level loader: the chosen text la
 s32 LangPack_ChosenVoices();
 void LangPack_ChooseVoices(s32 lang);    /* saved; takes effect at once */
 
-/* the game's language number (Progress.language) of the active text language, for the game code that reads it (the
- * level loader sets it): a baked-in language's own; -1 for a pack, which has none (the number is left as it is) */
+/* the game's language number (Progress.language, a byte: French, German and Dutch, the game's -1, -2 and -3, are 255,
+ * 254 and 253) of the active text language, for the game code that reads it (the level loader sets it): a baked-in
+ * language's own; -1 for a pack, which has none (the number is left as it is) */
 s32 LangPack_GameLanguage();
 
 /* the level's string bank in the active text language: a baked-in language's .MLT block, a pack's own lines (its text
@@ -58,8 +61,10 @@ u8 LangPack_GlyphVariant(u8 cell, u8 variant);
 /* the file of voice clip `clip` (a file name as MusicVoice.BSV gives it) in the voice language, into out */
 void LangPack_VoicePath(const char *clip, char *out, u32 size);
 
-/* the wheel model's picture a language shows: a game language's place in the game's table, or -1 (a pack) */
-s32 LangPack_WheelSlot(s32 lang);
+/* a game language's .MLT block (the language it is, the same in every release: 0 French, 1 English, 2 Spanish,
+ * 3 Italian, 4 German, 5 Dutch, 6 Brazilian Portuguese), by which the wheel finds its picture on the model
+ * (scene_wheel_disc.cpp); -1 for a pack */
+s32 LangPack_TextBlock(s32 lang);
 
 /* the language wheel (scene_wheel.cpp), a stop per language: a pack's wheel.png, "" when it has none (or is a game
  * language); and the game's language number of a language (a baked-in language's own; -1 for a pack) */

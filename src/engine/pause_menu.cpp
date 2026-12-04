@@ -321,7 +321,8 @@ void Menus_LoadLevelUi()
     g_uiString1B = Text_GetUiString(UISTR_CUSTOMIZE);
     Menu_CreateNoiseTexture();
     playerLang = g_pProgress->language;
-    switch (playerLang) {
+    /* Rewooled: the byte as the signed number it holds: French, German and Dutch are -1, -2 and -3 (langpack.h) */
+    switch ((s8)playerLang) {
         case GAME_LANG_FRENCH:
             g_uiLangMask = LANGMASK_FRENCH;
             break;

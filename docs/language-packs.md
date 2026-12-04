@@ -139,7 +139,8 @@ With **Include textures** ticked, the export puts every picture with writing on 
 ## The wheel picture
 
 `wheel.png` is the pack's slice of the language wheel. The export gives you that language's own picture from the
-game, or the English one to draw over if the game has none. It's a triangle: its point at the top middle is the
+game, or the English one to draw over if the game has none. From a release whose wheel the launcher doesn't know, the
+export has no `wheel.png` and says so: add your own. It's a triangle: its point at the top middle is the
 wheel's centre, and its bottom edge is the wheel's rim. Any size works; the game's own are 180 × 124 or 128 × 128. A
 pack without one shows a sheep icon on its slice.
 
