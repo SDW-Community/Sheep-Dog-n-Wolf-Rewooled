@@ -5,16 +5,19 @@ plain text files and pictures in your game folder's `Languages/` folder.
 
 ## Choosing a language
 
-- **On the language wheel** at the start of the game: turn it and confirm. Every language Rewooled has is on it.
+- **On the language wheel** at the start of the game: turn it and confirm. The languages your copy of the game is
+  voiced in are on it, and every pack.
 - **In the pause menu**, under **Rewooled Settings**:
   - **Text Language** changes the text. It takes effect when the next level loads.
   - **Voice Language** changes the voices, straight away. **Same as text** uses the voices that go with the text
-    language.
+    language. Where the text language has no voices in your copy of the game, it reads **Same as text (N/A)** and
+    nothing is spoken: choose a Voice Language to hear voices.
 
 Your choices are kept between sessions.
 
-Without packs, the languages are the ones your copy of the game is voiced in: its own wheel's. A language your copy
-has only the text of is not listed; a pack adds it (see the notes on the game's versions, below).
+Without packs, the wheel has the languages your copy of the game is voiced in: its own wheel's. Text Language lists
+every language your copy has the text of, voiced or not, and Voice Language the voiced ones (see the notes on the
+game's versions, below).
 
 ## Installing a pack
 
@@ -104,7 +107,8 @@ $28$Olá... Eu s-s-sou o agricultor Porky.
   picture), `$G_NAME$` (a name).
 - A line of text that itself starts with `@` is written `@@`.
 - `Menus.txt` also holds Rewooled's own menu items (Rewooled Settings and its options, headers `@0x40.0x1` to
-  `@0x40.0x9`).
+  `@0x40.0xA`). A pack made before `@0x40.0xA` ("N/A") was added shows Rewooled's own "N/A" there until it has the
+  line.
 - `Saves.txt` holds the memory card messages. Languages that have none of their own get the English ones, to
   be translated.
 
@@ -155,7 +159,8 @@ its slice, with a dividing line where two such slices meet.
 
 - Every version has French, English, Spanish, Italian, German and Dutch text. All but the PlayStation PAL version also
   have Brazilian Portuguese.
-- The PC versions are each voiced in some of those languages only, and those are the ones on the wheel:
+- The PC versions are each voiced in some of those languages only. Those are the ones on the wheel and under Voice
+  Language; the rest are under Text Language only:
   - the European disc with English, Italian, Spanish and Brazilian Portuguese;
   - the European disc with French, German and Dutch;
   - the North American disc with English, French, Spanish and Brazilian Portuguese.

@@ -6,11 +6,11 @@
  * (this program's: English, Portuguese, Spanish, Italian, language k's at k quarter turns), three of a third of a turn
  * on the European PC release with French, German and Dutch voices, six on the PAL PlayStation's. When the Wheel level
  * is loaded, the model's mesh is rebuilt: its picture fans give way
- * to N slices, one per language (langpack.h), language k's centred at k Nths of a turn, so that the wheel code's
- * index * (2 pi / N) brings it to the front as index * pi/2 did; the rim and everything else stay as they are. A
- * slice's outer edge runs from the rim at its one side, through every corner of the rim between, to the rim at its
- * other side, so the slices cover the front face exactly. Being the model's own triangles, the slices are
- * drawn wherever the model is: the wheel, its reflection on the floor.
+ * to N slices, one per stop of the wheel (langpack.h: LangPack_WheelCount), stop k's centred at k Nths of a turn, so
+ * that the wheel code's index * (2 pi / N) brings it to the front as index * pi/2 did; the rim and everything else
+ * stay as they are. A slice's outer edge runs from the rim at its one side, through every corner of the rim between,
+ * to the rim at its other side, so the slices cover the front face exactly. Being the model's own triangles, the
+ * slices are drawn wherever the model is: the wheel, its reflection on the floor.
  *
  * Everything is read from the model as loaded: the front face's plane, its rim, and each picture's texture page,
  * colour and texture coordinates by angle. Which language a picture is of is known by which picture of the level's
@@ -231,7 +231,7 @@ void SceneWheel_BuildDisc(Instance *wheel)
 {
     Model *model = wheel->inst_model;
     Mesh *mesh = model ? (Mesh *)Texture_FindByResource(model) : 0;
-    s32 languages = LangPack_Count();
+    s32 languages = LangPack_WheelCount(); /* the wheel's stops, a slice each */
     if (!mesh || model->nbJoints < 2 || !mesh->vbPositions || !mesh->faces || languages <= 0)
         return;
     if (mesh == s_rebuilt && mesh->vertexCount == s_rebuiltVertices)
@@ -481,8 +481,9 @@ void SceneWheel_BuildDisc(Instance *wheel)
     s32 packPictures = 0, icons = 0;
     for (s32 s = 0; s < slices; s++) {
         /* a pack's own picture (wheel.png), else the disc's of the game's own language */
-        const char *png = LangPack_WheelPicture(s);
-        s32 block = LangPack_TextBlock(s);
+        s32 language = LangPack_WheelLanguage(s);
+        const char *png = LangPack_WheelPicture(language);
+        s32 block = LangPack_TextBlock(language);
         pictures[s] = 0;
         pages[s] = png && *png ? PolyBatcher_AddImagePage(png, 0) : -1;
         if (pages[s] >= 0) {

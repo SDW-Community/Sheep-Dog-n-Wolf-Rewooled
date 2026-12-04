@@ -422,7 +422,7 @@ const char *const kExportSaveMessagesFrDeNl[3][51] = {
 #define EXPORT_REWOOLED_MENU_ENGLISH                                                                                   \
     {"Rewooled Settings", "Object Outlines", "Camera Speed", "Camera Acceleration", "Invert Camera Joystick",          \
      "Text Language", "Voice Language", "Same as text",                                                                \
-     "Configuration saved!\nThe new text language\nstarts at the next level."}
+     "Configuration saved!\nThe new text language\nstarts at the next level.", "N/A"}
 
 static const char *const s_strings[7][EXPORT_REWOOLED_MENU_COUNT] = {
     EXPORT_REWOOLED_MENU_ENGLISH, /* English */

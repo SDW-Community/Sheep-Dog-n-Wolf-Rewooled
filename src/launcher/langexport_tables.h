@@ -9,9 +9,9 @@ extern const char *const kExportSaveMessages[4][51];
  * messages as this one has its four */
 extern const char *const kExportSaveMessagesFrDeNl[3][51];
 
-/* the menu items Rewooled adds, in the menu catalogue's group of their own (Menus.txt: @0x40.0x1 to @0x40.0x9) */
+/* the menu items Rewooled adds, in the menu catalogue's group of their own (Menus.txt: @0x40.0x1 to @0x40.0xA) */
 #define EXPORT_REWOOLED_MENU_GROUP 0x40
-#define EXPORT_REWOOLED_MENU_COUNT 9
+#define EXPORT_REWOOLED_MENU_COUNT 10
 
 /* item `index` (1..EXPORT_REWOOLED_MENU_COUNT) in the game's language with GREET_txt.BSM language bit `langMask`, in the
  * game's encoding; 0 for an unknown language or index */
