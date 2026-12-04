@@ -53,6 +53,7 @@ u32 Anim_Start(Instance *inst, Animator *animator, u16 id, u32 opts);
 #include "patrol.h"
 #include "../engine/cine.h"
 #include "../engine/input.h"
+#include "../engine/input/input_actions.h"
 #include "sdw_classes.h"
 #define SDW_INLINE_INSTANCE_INST 1
 #include "instance_inlines.h"
@@ -112,10 +113,6 @@ u16 Sound_Play(u16 soundId, void *owner, u16 volume, u8 flags, s32 rate);
 extern Wolf *g_pWolf;
 extern s32 g_dtMs;    /* g_dt * 1000 >> 12 */
 
-#define g_padCurButtons (g_pad.cur.buttons)
-
-#define g_padPrevButtons (g_pad.prev.buttons)
-
 /* ---- inline helpers ---- */
 
 /* A u32 designer property: the record's property block starts at +0x14. */
@@ -153,11 +150,6 @@ inline void Cine_Play(u32 id, u32 startFlags, Box *box, void *text)
 {
     g_cinePlayer.Start(id, startFlags, box, 0, text, 0);
 }
-
-/* The action button, edge-detected on release (the pad word is active-low). A macro, not an inline function: the
- * original tests it in place, with no 0/1 temporary. */
-#define ACTION_RELEASED() \
-    ((g_padCurButtons & ~g_inputMap[INPUT_SLOT_CROSS]) == 0 && (g_padPrevButtons & ~g_inputMap[INPUT_SLOT_CROSS]) != 0)
 
 /* The 12-bit heading from `a` toward `b`, plus half a turn (the models face backwards). */
 #define HEADING_TO(a, b)                                                                                             \
@@ -357,7 +349,7 @@ void Gossamer_Lev08::Update()
                 break;
             }
             if (hugging == 0) {
-                if (ACTION_RELEASED()) {
+                if (Gameplay_ActionPressed()) {
                     mashLastMs = 0;
                     hugging = 1;
                     PlayAnim(AGOSSA01_ANIM_CATCH2, 0, 1);
@@ -781,11 +773,11 @@ s32 Gossamer_Lev08::ChaseWolf()
     return 1;
 }
 
-/* the button mashing that breaks the hug: more than six presses within 1500 ms and Ralph is free
+/* the button mashing that breaks the hug: more than six Action presses within 1500 ms and Ralph is free
  * (returns 1); 800 ms without a press and the count starts again. */
 s32 Gossamer_Lev08::UpdateStruggle()
 {
-    if (ACTION_RELEASED()) {
+    if (Gameplay_ActionPressed()) {
         if (mashCount == 0)
             mashStartMs = timer;
         mashLastMs = timer;

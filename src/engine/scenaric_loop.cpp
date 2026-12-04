@@ -263,6 +263,7 @@ void Game_Frame()
         }
         Fade_Update();
         Scenaric_UpdateAll();
+        Ui_BoxInputEndFrame(); /* the boxes wait in the objects' updates */
         Camera_Update(&g_camera, g_camDebugMode, &g_pad, &g_pad2);
     }
     if (g_gameFlags & GF_RENDER_WORLD) {

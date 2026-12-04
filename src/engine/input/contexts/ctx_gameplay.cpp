@@ -1,14 +1,30 @@
 /* the gameplay input context (input_context.h). Ralph's controls, saved and rebindable; running by tapping a movement key */
 #include "../input_context.h"
 
-#include "../../input.h" /* g_legacyControls */
+#include "sdw_classes.h" /* Pad */
+#include "../../input.h" /* g_legacyControls, g_pad, g_inputMap */
 
 extern s32 g_rawTimeMs; /* the real time in ms, unscaled, unpaused (time.cpp) */
 
 static void Gameplay_PostProcess(u8 ctx, u32 *down);
 
-static const char *const s_gameplayNames[GA_COUNT] = {"JUMP",  "RUN",   "ACTION", "SNEAK", "LOOK", "WHEEL",
-                                                      "CAM-L", "CAM-R", "MAP",    "PAUSE", "STOP", "EXIT_ROBOT"};
+static const char *const s_gameplayNames[GA_COUNT] = {
+    "JUMP",  "RUN",   "ACTION", "SNEAK", "LOOK",  "WHEEL", "CAM-L",  "CAM-R",  "MAP",    "PAUSE", "STOP",   "EXIT_ROBOT",
+    "SLOT1", "SLOT2", "SLOT3",  "SLOT4", "SLOT5", "SLOT6", "SLOT7",  "SLOT8",  "SLOT9",  "SLOT10", "SLOT-L", "SLOT-R"};
+/* the hotbar's, the same in both layouts: the number row, the d-pad (taken from Move while the hotbar is on) */
+#define GAMEPLAY_HOTBAR_DEFAULTS                                            \
+    /* GA_SLOT_1    */ {INPUT_KEY(DIK_1), NONE, NONE, NONE},                \
+    /* GA_SLOT_2    */ {INPUT_KEY(DIK_2), NONE, NONE, NONE},                \
+    /* GA_SLOT_3    */ {INPUT_KEY(DIK_3), NONE, NONE, NONE},                \
+    /* GA_SLOT_4    */ {INPUT_KEY(DIK_4), NONE, NONE, NONE},                \
+    /* GA_SLOT_5    */ {INPUT_KEY(DIK_5), NONE, NONE, NONE},                \
+    /* GA_SLOT_6    */ {INPUT_KEY(DIK_6), NONE, NONE, NONE},                \
+    /* GA_SLOT_7    */ {INPUT_KEY(DIK_7), NONE, NONE, NONE},                \
+    /* GA_SLOT_8    */ {INPUT_KEY(DIK_8), NONE, NONE, NONE},                \
+    /* GA_SLOT_9    */ {INPUT_KEY(DIK_9), NONE, NONE, NONE},                \
+    /* GA_SLOT_10   */ {INPUT_KEY(DIK_0), NONE, NONE, NONE},                \
+    /* GA_SLOT_PREV */ {INPUT_DPAD(PLATFORM_DPAD_LEFT), NONE, NONE, NONE},  \
+    /* GA_SLOT_NEXT */ {INPUT_DPAD(PLATFORM_DPAD_RIGHT), NONE, NONE, NONE},
 /* the context's own bindings, besides the game's that it follows (s_gameplayFollow) */
 static const InputBindingRef s_gameplayDefaults[GA_COUNT][INPUT_MAX_BINDINGS] = {
     /* GA_JUMP      */ {INPUT_KEY(DIK_SPACE), INPUT_PAD(INPUT_PAD_SOUTH), NONE, NONE},
@@ -23,6 +39,7 @@ static const InputBindingRef s_gameplayDefaults[GA_COUNT][INPUT_MAX_BINDINGS] = 
     /* GA_PAUSE     */ {INPUT_KEY(DIK_ESCAPE), INPUT_PAD(INPUT_BIND_START), NONE, NONE},
     /* GA_STOP_RUN  */ {NONE, NONE, NONE, NONE}, /* pressed by Gameplay_PostProcess only */
     /* GA_EXIT_ROBOT */ {INPUT_MOUSE(1), INPUT_PAD(INPUT_BIND_L3), NONE, NONE}, /* stop driving the robot */
+    GAMEPLAY_HOTBAR_DEFAULTS
 };
 /* Legacy Controls: the disc's keyboard layout (DefKConf.BSC; sneak on C, the port's change: macOS takes Ctrl + the
  * arrows), the arrows to move. The controller as in the new controls */
@@ -39,6 +56,7 @@ static const InputBindingRef s_gameplayLegacyDefaults[GA_COUNT][INPUT_MAX_BINDIN
     /* GA_PAUSE     */ {INPUT_KEY(DIK_ESCAPE), INPUT_PAD(INPUT_BIND_START), NONE, NONE},
     /* GA_STOP_RUN  */ {NONE, NONE, NONE, NONE},
     /* GA_EXIT_ROBOT */ {INPUT_KEY(DIK_LSHIFT), INPUT_PAD(INPUT_PAD_NORTH), NONE, NONE}, /* the disc's: the Look's */
+    GAMEPLAY_HOTBAR_DEFAULTS
 };
 
 /* the remappable actions through g_inputMap (ScnControllable::ReadPad's g_padMasks indices: 4 camera left .. 11
@@ -66,6 +84,14 @@ const InputContextDef g_inputCtxGameplay = {"GAMEPLAY", GA_COUNT, s_gameplayName
                                             GX_COUNT, s_gameplayAxisNames, s_gameplayAxisDefaults, -1,
                                             Gameplay_PostProcess, s_gameplayLegacyDefaults,
                                             s_gameplayLegacyAxisDefaults, "InputGameplay"};
+
+u8 Gameplay_ActionPressed()
+{
+    if (Input_GetMode() != INPUT_MODE_LIVE)
+        return !(g_pad.cur.buttons & ~g_inputMap[INPUT_SLOT_CROSS]) &&
+               (g_pad.prev.buttons & ~g_inputMap[INPUT_SLOT_CROSS]);
+    return Input_Pressed(ICTX_GAMEPLAY, GA_ACTION);
+}
 
 /* ---- the gameplay context's custom logic ----
  * Running by repeated taps on a movement key (the new controls; not with Legacy Controls): the same key pressed

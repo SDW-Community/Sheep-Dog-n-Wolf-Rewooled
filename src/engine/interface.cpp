@@ -82,6 +82,9 @@ struct UiBitmapRect {
 #include "load_dav.h"
 #include "load_warmeshes.h"
 #include "../objects/menu.h"
+#include "input/input_actions.h"
+#include "prompt.h"
+#include "interface.h"
 #include "input.h"
 #include "scenaric_loop.h"
 #include "id_list.h"
@@ -178,8 +181,8 @@ UiQuad g_cannonMaskQuads[4] = {0};
 u8 g_interfaceUnref_6de1d0[0x50] = {0};
 AnimSprite g_animSpriteCrayon1 = {0};
 UiFrame g_uiFrameBox = {0};
-s32 g_voicePending = 0;               /* voice line waiting for the letterbox */
-s32 g_voicePlaying = 0;               /* voice line playing */
+u32 g_voicePending = 0;               /* voice line waiting for the letterbox */
+u32 g_voicePlaying = 0;               /* voice line playing */
 ScnObject *g_voiceOwner_2 = 0;        /* its speaker */
 u32 g_uiCursorLastMs = 0;             /* one timestamp for every UiCursor's animation */
 s16 g_letterboxTimer = 0;             /* ms, 0..1500 */
@@ -1405,8 +1408,100 @@ void Ui_DrawFrameQuads(UiFrame *frame, s32 unused)
     }
 }
 
+/* ---- the boxes' input: ICTX_TEXTBOX is on top while a box waits for the player (a yes / no question, an answer
+ * list, a sign's message). The boxes are drawn by their owners' updates every frame they wait, so the first frame one
+ * holds the input pushes the context, and the first frame none does (Ui_BoxInputEndFrame) pops it: no owner has to
+ * pair the two, whichever way it leaves its box. The push swallows what is held, so the press that opened a box does
+ * not answer it. An attract demo replays the recorded pad, so there the disc's menu keys are read instead. ---- */
+static u8 s_boxHeld;   /* a box held the input this frame */
+static u8 s_boxPushed; /* ICTX_TEXTBOX pushed for it */
+
+void Ui_HoldBoxInput()
+{
+    s_boxHeld = 1;
+    if (!s_boxPushed) {
+        Input_PushContext(ICTX_TEXTBOX);
+        s_boxPushed = 1;
+    }
+}
+
+void Ui_BoxInputEndFrame()
+{
+    if (s_boxPushed && !s_boxHeld) {
+        Input_PopContext(ICTX_TEXTBOX); /* nothing if a level load already emptied the stack */
+        s_boxPushed = 0;
+    }
+    s_boxHeld = 0;
+}
+
+/* the current menu's cursor (the box's rows) one row up or down */
+static void Ui_BoxMoveCursor()
+{
+    if (Input_GetMode() != INPUT_MODE_LIVE) {
+        if (Pad_MenuRepeat((u16)~PAD_UP))
+            Menu_MoveCursor(-1);
+        else if (Pad_MenuRepeat((u16)~PAD_DOWN))
+            Menu_MoveCursor(1);
+    } else if (Input_Repeat(ICTX_TEXTBOX, TB_UP)) {
+        Menu_MoveCursor(-1);
+    } else if (Input_Repeat(ICTX_TEXTBOX, TB_DOWN)) {
+        Menu_MoveCursor(1);
+    }
+}
+
+static u8 Ui_BoxConfirmed()
+{
+    if (Input_GetMode() != INPUT_MODE_LIVE)
+        return Pad_MenuPressed((u16)~PAD_CROSS);
+    return Input_Pressed(ICTX_TEXTBOX, TB_CONFIRM);
+}
+
+static u8 Ui_BoxCancelled()
+{
+    if (Input_GetMode() != INPUT_MODE_LIVE)
+        return Pad_MenuPressed((u16)~PAD_TRIANGLE);
+    return Input_Pressed(ICTX_TEXTBOX, TB_CANCEL);
+}
+
+s32 Ui_TextBoxAnswer(const TextBox *box)
+{
+    if (!box->fits)
+        return UI_NO_ANSWER;
+    if (Ui_BoxCancelled()) {
+        Ui_PlayCancelSound();
+        return 0;
+    }
+    if (Ui_BoxConfirmed()) {
+        Ui_PlayConfirmSound();
+        return box->confirmChoice;
+    }
+    return UI_NO_ANSWER;
+}
+
+s32 Ui_MenuBoxAnswer(const MenuBox *box)
+{
+    if (!box->fits)
+        return UI_NO_ANSWER;
+    if (Ui_BoxCancelled()) {
+        Ui_PlayCancelSound();
+        return UI_BOX_CANCELLED;
+    }
+    if (Ui_BoxConfirmed()) {
+        Ui_PlayConfirmSound();
+        return box->cursorRow;
+    }
+    return UI_NO_ANSWER;
+}
+
+u8 Ui_MessageDismissed()
+{
+    Ui_HoldBoxInput();
+    return Ui_BoxConfirmed() || Ui_BoxCancelled();
+}
+
 /* a framed, word-wrapped text box in font 1 (lineCount 0xffff: count the wrapped lines); when the text and a
- * three-row yes/no confirm menu fit the window, run the confirm menu and latch its choice. */
+ * three-row yes/no confirm menu fit the window, the question: the rows drawn, the cursor moved from the yes / no input
+ * and its choice latched (the answer: Ui_TextBoxAnswer). */
 void Ui_DrawTextBox(TextBox *box, u16 lineCount)
 {
     HudElement hud(HudElement::Centre, HudElement::Centre, HudElement::CentreRect, box->rect);
@@ -1423,8 +1518,11 @@ void Ui_DrawTextBox(TextBox *box, u16 lineCount)
     box->fits = lineCount + 3 <= rows;
     if (box->fits) {
         Text_NewLine(2);
+        Ui_HoldBoxInput();
         Menu_SetCurrent(&g_confirmPage);
-        Menu_Update(MENU_LAYOUT_IN_BOX, TEXTALIGN_CENTER);
+        Ui_BoxMoveCursor();
+        Menu_Draw(MENU_LAYOUT_IN_BOX, TEXTALIGN_CENTER);
+        Menu_SetCurrent(&g_confirmPage); /* the cursor back into the menu: the choice is read from it */
         box->confirmChoice = 2 - g_confirmPage.cursor;
     }
     frame[0] = box->rect[0] - 4;
@@ -1437,8 +1535,8 @@ void Ui_DrawTextBox(TextBox *box, u16 lineCount)
     Hud_EndBox_stub();
 }
 
-/* Ui_DrawTextBox for a box with its own choice list: when the text and the list fit, run the list and latch
- * its cursor row. */
+/* Ui_DrawTextBox for a box with its own choice list: when the text and the list fit, the list drawn, its cursor
+ * moved from the box input and its row latched (the answer: Ui_MenuBoxAnswer). */
 void Ui_DrawMenuBox(MenuBox *box)
 {
     HudElement hud(HudElement::Centre, HudElement::Centre, HudElement::CentreRect, box->rect);
@@ -1454,8 +1552,11 @@ void Ui_DrawMenuBox(MenuBox *box)
     box->fits = textLines + box->list->count <= rows;
     if (box->fits) {
         Text_NewLine(2);
+        Ui_HoldBoxInput();
         Menu_SetCurrent(box->list);
-        Menu_Update(MENU_LAYOUT_IN_BOX, TEXTALIGN_CENTER);
+        Ui_BoxMoveCursor();
+        Menu_Draw(MENU_LAYOUT_IN_BOX, TEXTALIGN_CENTER);
+        Menu_SetCurrent(box->list); /* the cursor back into the list: the row is read from it */
         box->cursorRow = box->list->cursor - 1;
     }
     frame[0] = box->rect[0] - 4;

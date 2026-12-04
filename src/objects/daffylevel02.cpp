@@ -65,6 +65,7 @@ extern Wolf *g_pWolf;
 #include "../engine/cine.h"
 #include "../engine/draw2d.h"
 #include "../engine/input.h"
+#include "../engine/input/input_actions.h"
 #include "../engine/interface.h"
 #include "../engine/maths.h"
 #include "../engine/text.h"
@@ -75,10 +76,6 @@ extern Wolf *g_pWolf;
 
 extern TextScroll g_textScroll;
 
-#define g_padCurButtons (g_pad.cur.buttons)
-
-#define g_padPrevButtons (g_pad.prev.buttons)
-
 extern s32 g_dtMs;
 extern u32 g_samZoneColors[];
 extern u32 *g_screenLayerBase;
@@ -87,7 +84,6 @@ extern "C" s16 g_sinTable4096[5122];
 extern "C" s16 Math_RadiansToAngle4096(float);
 u8 Dialogue_Say(const char *, s32, ScnObject *, u32);
 void Dialog_Begin(DialogBox *, u32, s8, const MenuHandler *, ScnObject *);
-void Ui_DrawTextBox(TextBox *, u16);
 void Scenaric_Stub_515eef();
 s32 Scenaric_FindByClass(u16, ScnObject **, s32);
 #define SDW_INLINE_FREE_PROPU32_VOID_U32 1
@@ -200,6 +196,7 @@ void DaffyLevel02::PostLoadInit()
 void DaffyLevel02::Update()
 {
     TextBox box;
+    s32 answer;
     u8 dialogResult;
     switch (state) {
         case DAFFY2_STT_BURNT_LINE:
@@ -211,9 +208,8 @@ void DaffyLevel02::Update()
             }
             LIP_SYNC();
             break;
-        case DAFFY2_STT_DEBOUNCE:
-            if ((g_padCurButtons & ~g_inputMap[INPUT_SLOT_CROSS]) ||
-                !(g_padPrevButtons & ~g_inputMap[INPUT_SLOT_CROSS]))
+        case DAFFY2_STT_DEBOUNCE: /* any frame that is not a fresh Action press: the talk starts */
+            if (!Gameplay_ActionPressed())
                 state = DAFFY2_STT_TALK;
             break;
         case DAFFY2_STT_TALK:
@@ -248,9 +244,9 @@ void DaffyLevel02::Update()
                     *(Vec4s *)box.rect = *(Vec4s *)textBoxRect;
                     box.bgColor = 0xf2f2f2;
                     Ui_DrawTextBox(&box, 0xffff);
-                    if (!(g_padCurButtons & ~g_inputMap[INPUT_SLOT_CROSS]) &&
-                        (g_padPrevButtons & ~g_inputMap[INPUT_SLOT_CROSS]) && box.fits) {
-                        if (!box.confirmChoice) {
+                    answer = Ui_TextBoxAnswer(&box);
+                    if (answer != UI_NO_ANSWER) {
+                        if (!answer) {
                             talkPhase = DAFFY2_PH_ASK;
                             SetState(DAFFY2_STT_GAME);
                             if (wolfFrozen)

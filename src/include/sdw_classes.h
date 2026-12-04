@@ -8629,6 +8629,7 @@ public:
     s32 CanSwapItem(s32 needStateFlag);
     s32 SwapHeldItem(s32 animated, s32 needStateFlag);
     s32 QuickInventory(Pad *pad);
+    u16 EquippedClass();
     void UpdateCamera(Pad *pad);
     void ScanContextActions();
     s32 IsActionAvailable(s32 onGround);

@@ -41,6 +41,7 @@
 #include "text.h"
 #include "scn_tools.h"
 #include "approach.h"
+#include "inventory_hotbar.h"
 #include "lerp.h"
 extern const float g_viewDistFar;  /* 12000.0, the view distance at setting 0 */
 extern const float g_viewDistNear; /* 4000.0, the view distance at setting 255 */
@@ -174,6 +175,7 @@ void Inventory_Add(ScnObject *obj)
     List_AllocateNode(&node);
     node->data = obj;
     List_PushFront(&g_inventoryLists[obj->GetClassId()], node);
+    Hotbar_OnClassAdded(obj->GetClassId());
     if ((Scenaric_ClassFlags(obj->GetClassId()) & SCN_CF_COMPOSITE_ITEM) &&
         obj->HandleMessage(0, MSG_ITEM_SPLIT_QUERY, parts) && parts[0]->IsKept() && parts[1]->IsKept())
         obj->SetKept(1);
@@ -181,7 +183,8 @@ void Inventory_Add(ScnObject *obj)
         g_inventoryAllCommit = 0;
 }
 
-/* drops an object from its class list; the selection falls back to empty hands when that list empties */
+/* drops an object from its class list; the selection falls back to empty hands when that list empties, and the
+ * hotbar frees its slot */
 void Inventory_Remove(ScnObject *obj)
 {
     ListNode *n;
@@ -192,8 +195,11 @@ void Inventory_Remove(ScnObject *obj)
         if (n->data == obj) {
             List_Remove(list, n);
             List_FreeNode(n);
-            if (g_invSelClass == obj->GetClassId() && !List_First(list))
-                g_invSelClass = CLASSID_NONE;
+            if (!List_First(list)) {
+                if (g_invSelClass == obj->GetClassId())
+                    g_invSelClass = CLASSID_NONE;
+                Hotbar_OnClassEmptied(obj->GetClassId());
+            }
             break;
         }
     }
@@ -304,6 +310,13 @@ void InvWheel_DrawSlot(u16 classId, s32 x, s32 y, u32 color, u8 crayonFrame)
     dst = g_screenLayerBase + 10;
     g_animSpriteCrayon1.Draw(dst, sx, top, sx + g_animSpriteCrayon1.width, top + g_animSpriteCrayon1.height, color,
                              crayonFrame, 0);
+}
+
+/* a slot's size on screen: the crayon frame's (the hotbar lays its slots out by it) */
+void InvWheel_SlotSize(s32 *w, s32 *h)
+{
+    *w = g_animSpriteCrayon1.width;
+    *h = g_animSpriteCrayon1.height;
 }
 
 s32 InvWheel_IsRotating()
@@ -421,10 +434,13 @@ void InvWheel_Draw(s16 angle, u8 crayonFrame, s32 slideY)
     Hud_EndBox_stub();
 }
 
-/* once per frame from Scenaric_RenderAll, while the wheel is at least partly on screen */
+/* once per frame from Scenaric_RenderAll, while the wheel is at least partly on screen; the hotbar instead when it
+ * is on (the wheel would still slide in for a flying item) */
 void InvWheel_Render()
 {
-    if (g_invWheelSlide > -0x20)
+    if (Hotbar_Enabled())
+        Hotbar_Render();
+    else if (g_invWheelSlide > -0x20)
         InvWheel_Draw(g_inventoryWheelYaw, ((u32)g_frameCount2 >> 2) & 0xff, g_invWheelSlide);
 }
 
@@ -466,8 +482,8 @@ void ItemFly_Stop()
 }
 
 /* once per frame at the end of Game_Frame: moves the flying item along its path (the camera-space point
- * (0, -120, 384) turned into world space, and fromPos) and draws it; turns the wheel back to rest; slides the wheel in
- * while it is open or an item flies, and out otherwise. */
+ * (0, -120, 384) turned into world space, and fromPos) and draws it; slides the hotbar; turns the wheel back to rest;
+ * slides the wheel in while it is open or an item flies, and out otherwise. */
 void Inventory_UpdateFx()
 {
     s16 dt;
@@ -504,6 +520,7 @@ void Inventory_UpdateFx()
             }
             break;
     }
+    Hotbar_UpdateFx();
     g_inventoryWheelYaw = Math_StepAngleTowards(g_inventoryWheelYaw, 0xc00, 0x400);
     if ((g_gameFlags & GF_ITEM_FLY) || (g_gameFlags & GF_ITEM_WHEEL_OPEN)) {
         if (g_invWheelSlide < 0) {
@@ -518,7 +535,8 @@ void Inventory_UpdateFx()
     }
 }
 
-/* per level: empty hands, all lists emptied (their nodes live in the level heap), the level's Mailboxes */
+/* per level: empty hands, all lists emptied (their nodes live in the level heap), the level's Mailboxes, the
+ * hotbar's slots */
 void Inventory_Init()
 {
     s32 i;
@@ -531,6 +549,7 @@ void Inventory_Init()
     g_inventoryWheelYaw = 0xc00;
     g_invWheelTurn = 0;
     g_inventoryAllCommit = 1;
+    Hotbar_Reset();
 }
 
 /* on a restart (Wolf_Reset): everything picked up since the last checkpoint goes back. Pass 1 splits the

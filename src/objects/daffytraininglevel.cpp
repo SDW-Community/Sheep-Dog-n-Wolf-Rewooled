@@ -130,14 +130,7 @@ void Camera_StartScripted(ScnObject *, Camera *, u16, u16, u16, Vec3s *, u16, u3
 s32 Scenaric_FindByClass(u16, ScnObject **, s32);
 extern u32 *g_screenLayerBase;
 
-#define g_padMasks (g_inputMap + 4)
-
-#define g_padCurButtons (g_pad.cur.buttons)
-
-#define g_padPrevButtons (g_pad.prev.buttons)
-
 u16 Str_Length(const char *), Text_CountWrappedLines(const char *);
-void Ui_DrawTextBox(TextBox *, u16);
 void Dialogue_Reset(), Scenaric_Stub_515eef();
 s32 ObjGrid_QueryBoxPoints(const CollBox *, ScnObject **);
 /* The dialogue may run when no cinematic plays, or when the playing one has captured the camera. */
@@ -566,6 +559,7 @@ void DaffyTrainingLevel::SetMode(u8 newMode, u8 newWatchState)
 
 void DaffyTrainingLevel::Update()
 {
+    s32 answer;
     u32 next;
     Vec3s at;
     u16 rotY;
@@ -735,9 +729,9 @@ void DaffyTrainingLevel::Update()
                 confirmBox.rect[1] = (ScreenHeightU16() - confirmBox.rect[3]) / 2;
                 confirmBox.bgColor = 0;
                 Ui_DrawTextBox(&confirmBox, 0xffff);
-                if (confirmBox.fits == 1 && !(g_padCurButtons & ~g_padMasks[10]) &&
-                    (g_padPrevButtons & ~g_padMasks[10])) {
-                    if (confirmBox.confirmChoice == 1) {
+                answer = Ui_TextBoxAnswer(&confirmBox);
+                if (answer != UI_NO_ANSWER) {
+                    if (answer == 1) {
                         useLatched = 0;
                         if (replayingHelp)
                             SetMode(DTL_MODE_IDLE, DTL_WATCH_KEEP);

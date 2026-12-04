@@ -2484,7 +2484,7 @@ enum DaffyLevel02Detect {
 
 // DaffyLevel02 +0x7c (DaffyLevel02_SetState).
 enum DaffyLevel02State {
-    DAFFY2_STT_DEBOUNCE = 0,  // moves to 4 on any frame that is not a fresh Cross press
+    DAFFY2_STT_DEBOUNCE = 0,  // moves to 4 on any frame that is not a fresh Action press (Gameplay_ActionPressed)
     DAFFY2_STT_UNUSED = 1,  // anim 0xB; never entered
     DAFFY2_STT_GAME = 2,  // red-light game logic (armed/running)
     DAFFY2_STT_AWAIT_TALK = 3,  // after the intro cinematic (from Reset); msg 1 -> the Yes/No question (Update has no per-frame case for it)

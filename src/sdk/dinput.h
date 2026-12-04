@@ -9,6 +9,16 @@
 #define DIENUM_STOP 0
 #define DIERR_INPUTLOST ((HRESULT)0x8007001EL)      /* HRESULT_FROM_WIN32(ERROR_READ_FAULT) */
 #define DIERR_NOTINITIALIZED ((HRESULT)0x80070015L) /* MAKE_HRESULT(1, FACILITY_WIN32, ERROR_NOT_READY) */
+#define DIK_0 0x0B /* the number row */
+#define DIK_1 0x02
+#define DIK_2 0x03
+#define DIK_3 0x04
+#define DIK_4 0x05
+#define DIK_5 0x06
+#define DIK_6 0x07
+#define DIK_7 0x08
+#define DIK_8 0x09
+#define DIK_9 0x0A
 #define DIK_A 0x1E
 #define DIK_BACK 0x0E /* Backspace */
 #define DIK_C 0x2E

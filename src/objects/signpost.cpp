@@ -40,7 +40,6 @@ extern Wolf *g_pWolf;
 #include "../engine/interface.h"
 #include "camera.h"
 u8 g_signPostReadCount;
-void Ui_DrawTextBox(TextBox *box, u16 lineCount);
 void Camera_StartScripted(ScnObject *owner, Camera *cam, u16 rx, u16 ry, u16 rz, Vec3s *at, u16 focal, u32 flags,
                           s32 time);
 
@@ -154,23 +153,20 @@ void SignPostAnimated::Update()
     rect[2] = ScreenWidthS16() - 100;
     rect[3] = 140;
     switch (state) {
-        case SIGNANIM_ST_OPENING:
-            if (!Pad_MenuPressed((u16)~PAD_CROSS))
-                state = SIGNANIM_ST_SHOWING;
+        case SIGNANIM_ST_OPENING: /* a frame for the press that opened it: the box input swallows it while held */
+            state = SIGNANIM_ST_SHOWING;
             break;
         case SIGNANIM_ST_SHOWING:
             Ui_DrawSubtitleBox(text, rect, DAV_IDI_IGLCADP_);
-            if (Pad_MenuPressed((u16)~PAD_CROSS)) {
+            if (Ui_MessageDismissed()) {
                 state = SIGNANIM_ST_CLOSING;
                 break;
             }
             break;
-        case SIGNANIM_ST_CLOSING:
-            if (!Pad_MenuPressed((u16)~PAD_CROSS)) {
-                if (wolfFrozen)
-                    g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
-                state = SIGNANIM_ST_IDLE;
-            }
+        case SIGNANIM_ST_CLOSING: /* a frame later: the press that closed it stays Ralph's until let go */
+            if (wolfFrozen)
+                g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
+            state = SIGNANIM_ST_IDLE;
             break;
         case SIGNANIM_ST_REVEALING:
             if (AnimFlags(ANIM_F_FINISHED)) {
@@ -191,23 +187,20 @@ void SignPostSimple::Update()
     rect[2] = 412;
     rect[3] = 140;
     switch (state) {
-        case SIGN_ST_OPENING:
-            if (!Pad_MenuPressed((u16)~PAD_CROSS))
-                state = SIGN_ST_SHOWING;
+        case SIGN_ST_OPENING: /* a frame for the press that opened it: the box input swallows it while held */
+            state = SIGN_ST_SHOWING;
             break;
         case SIGN_ST_SHOWING:
             Ui_DrawSubtitleBox(text, rect, DAV_IDI_IGLCADP_);
-            if (Pad_MenuPressed((u16)~PAD_CROSS)) {
+            if (Ui_MessageDismissed()) {
                 state = SIGN_ST_CLOSING;
                 break;
             }
             break;
-        case SIGN_ST_CLOSING:
-            if (!Pad_MenuPressed((u16)~PAD_CROSS)) {
-                if (wolfFrozen)
-                    g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
-                state = SIGN_ST_IDLE;
-            }
+        case SIGN_ST_CLOSING: /* a frame later: the press that closed it stays Ralph's until let go */
+            if (wolfFrozen)
+                g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
+            state = SIGN_ST_IDLE;
             break;
     }
 }
@@ -215,6 +208,7 @@ void SignPostSimple::Update()
 void SignPost::Update()
 {
     TextBox box;
+    s32 answer;
     s16 rects[4];
     rects[0] = 50;
     rects[1] = 50;
@@ -226,17 +220,18 @@ void SignPost::Update()
     box.bgColor = 0xa0a0a;
     box.fits = 0;
     switch (state) {
-        case SIGNPOST_ST_OPENING:
-            if (!Pad_MenuPressed((u16)~PAD_CROSS))
-                state = SIGNPOST_ST_SHOWING;
+        case SIGNPOST_ST_OPENING: /* a frame for the press that opened it: the box input swallows it while held */
+            state = SIGNPOST_ST_SHOWING;
             break;
         case SIGNPOST_ST_SHOWING:
             if (textVariant == 1)
                 Ui_DrawTextBox(&box, 0xffff);
             else
                 Ui_DrawSubtitleBox(text, rects, DAV_IDI_IGLCADP_);
-            if (Pad_MenuPressed((u16)~PAD_CROSS)) {
-                if (box.fits && (s8)box.confirmChoice == 0 && anvil) {
+            /* a question (the box fits its yes / no rows) waits for its answer; a plain message for Confirm or Cancel */
+            answer = Ui_TextBoxAnswer(&box);
+            if (answer != UI_NO_ANSWER || (!box.fits && Ui_MessageDismissed())) {
+                if (answer == 0 && anvil) {
                     anvil->HandleMessage(this, MSG_ANVIL_DROP, 0);
                     g_pWolf->HandleMessage(this, MSG_WOLF_DAZE, 0);
                     state = SIGNPOST_ST_ANVIL;
@@ -249,12 +244,10 @@ void SignPost::Update()
                 }
             }
             break;
-        case SIGNPOST_ST_CLOSING:
-            if (!Pad_MenuPressed((u16)~PAD_CROSS)) {
-                if (wolfFrozen)
-                    g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
-                state = SIGNPOST_ST_IDLE;
-            }
+        case SIGNPOST_ST_CLOSING: /* a frame later: the press that closed it stays Ralph's until let go */
+            if (wolfFrozen)
+                g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
+            state = SIGNPOST_ST_IDLE;
             break;
         case SIGNPOST_ST_ANVIL:
             if (((Anvil *)anvil)->dropping == 0) {

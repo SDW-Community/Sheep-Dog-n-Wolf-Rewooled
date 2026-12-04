@@ -19,6 +19,10 @@ void Menu_ResetToRoot(Menu *menu, s16 cursor);
 void Menu_SetCapture(u8 captureMode, int notifyOnRelease);
 void Menu_SetCurrent(Menu *menu);
 void Menu_SetDirty(u32 on);
+/* draws the current page and runs it from the pad (the old menu input: Pad_MenuRepeat / Pad_MenuPressed) */
 u32 Menu_Update(s32 layout, u8 align);
+/* the same without reading the pad, for a caller that reads its own input and moves the cursor (Menu_MoveCursor) */
+u32 Menu_Draw(s32 layout, u8 align);
+void Menu_MoveCursor(s32 dir);
 
 #endif

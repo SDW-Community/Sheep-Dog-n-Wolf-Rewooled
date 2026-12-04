@@ -11,7 +11,7 @@
 #include "sdw_types.h"
 
 /* who owns the input */
-enum InputContextId { ICTX_GAMEPLAY, ICTX_MENU, ICTX_DEFUSE, ICTX_CINEMATIC, ICTX_DANCE, ICTX_CANNON, ICTX_CATAPULT, ICTX_TELESCOPE, ICTX_COUNT};
+enum InputContextId { ICTX_GAMEPLAY, ICTX_MENU, ICTX_DEFUSE, ICTX_CINEMATIC, ICTX_DANCE, ICTX_CANNON, ICTX_CATAPULT, ICTX_TELESCOPE, ICTX_CAMSHOT, ICTX_TEXTBOX, ICTX_COUNT};
 
 /* each context's own actions and axes, in its header (contexts/ctx_*.h; its tables in contexts/ctx_*.cpp) */
 #include "contexts/ctx_gameplay.h"
@@ -22,8 +22,10 @@ enum InputContextId { ICTX_GAMEPLAY, ICTX_MENU, ICTX_DEFUSE, ICTX_CINEMATIC, ICT
 #include "contexts/ctx_cannon.h"
 #include "contexts/ctx_catapult.h"
 #include "contexts/ctx_telescope.h"
+#include "contexts/ctx_camshot.h"
+#include "contexts/ctx_textbox.h"
 
-#define INPUT_MAX_ACTIONS 16
+#define INPUT_MAX_ACTIONS 32 /* one bit each in a u32 */
 #define INPUT_MAX_BINDINGS 4 /* per action: e.g. two keys, a controller button and the d-pad */
 
 /* one physical input */
@@ -116,6 +118,12 @@ u8 Input_Held(u8 ctx, u8 action);
 u8 Input_Pressed(u8 ctx, u8 action);  /* the press edge */
 u8 Input_Released(u8 ctx, u8 action); /* the release edge */
 u8 Input_Repeat(u8 ctx, u8 action);   /* the press, then repeats while held (contexts with autoRepeat: menus) */
+
+/* switching an action off and on (a feature's setting: the hotbar's slots). An action that is off reads nothing; one
+ * that is on and bound to d-pad directions takes them from the context's d-pad axis bindings, so the same press does
+ * not also move. Every action is on until switched off; the switch is not saved and survives rebinding */
+void Input_SetActionEnabled(u8 ctx, u8 action, u8 on);
+u8 Input_ActionEnabled(u8 ctx, u8 action);
 
 /* bindings: the first of an action's bindings on the keyboard / mouse (wantPad 0) or the controller (wantPad 1),
  * for prompts and a controls page; 1 when there is one */

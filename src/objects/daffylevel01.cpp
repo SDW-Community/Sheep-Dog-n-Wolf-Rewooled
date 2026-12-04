@@ -71,7 +71,7 @@ u16 Text_CountWrappedLines(const char *), Str_Length(const char *);
 void Menu_BuildList(MenuPage *, Menu *, s8, const MenuHandler *);
 void Dialogue_SetBoxActive(s32), Dialogue_Reset();
 u8 Dialogue_Say(const char *, s32, ScnObject *, u32);
-void Ui_DrawMenuBox(MenuBox *);
+#include "../engine/interface.h"
 void Scenaric_Stub_515eef();
 s32 Scenaric_FindByClass(u16, ScnObject **, s32);
 s32 Rand_Bounded(s32);
@@ -149,6 +149,7 @@ void DaffyLevel01::UpdateLipSync()
 
 void DaffyLevel01::Update()
 {
+    s32 answer;
     u8 choice;
     if (flags.variant13)
         shadow.Reproject();
@@ -182,16 +183,17 @@ void DaffyLevel01::Update()
         case DAFFY1_STT_ASK:
             Dialogue_SetBoxActive(1);
             Ui_DrawMenuBox(&questionBox);
-            if (questionBox.fits) {
-                if (!menuJustOpened && Pad_MenuPressed((u16)~PAD_CROSS) && g_letterboxState == LETTERBOX_OPEN) {
-                    answerIdx = questionBox.cursorRow;
+            answer = Ui_MenuBoxAnswer(&questionBox);
+            if (answer >= 0) {
+                if (!menuJustOpened && g_letterboxState == LETTERBOX_OPEN) {
+                    answerIdx = (u8)answer;
                     SetState(DAFFY1_STT_SAY_ANSWER);
-                } else if (Pad_MenuPressed((u16)~PAD_TRIANGLE)) {
-                    if (flags.frozen && g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0))
-                        flags.frozen = 0;
-                    Dialogue_Reset();
-                    SetState(DAFFY1_STT_IDLE);
                 }
+            } else if (answer == UI_BOX_CANCELLED) {
+                if (flags.frozen && g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0))
+                    flags.frozen = 0;
+                Dialogue_Reset();
+                SetState(DAFFY1_STT_IDLE);
             }
             break;
     }

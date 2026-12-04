@@ -226,7 +226,28 @@ void Menu_GoBack()
         Game_ClearFlags(GF_BIT0 | GF_PAUSE_TOGGLE);
     Menu_NotifyPageChange();
 }
-u32 Menu_Update(s32 layout, u8 align)
+/* the cursor one row up (dir < 0) or down among the current page's entries, round, with the move sound */
+void Menu_MoveCursor(s32 dir)
+{
+    s16 h;
+    Ui_PlayMoveSound();
+    if (dir < 0) {
+        h = Menu_FindPrevSibling(g_menuCursor);
+        if (h != g_menuCursor)
+            g_menuCursor = h;
+        else
+            g_menuCursor = Menu_FindLastChild(g_menuPages[g_menuCursor].parent);
+    } else {
+        h = Menu_FindNextSibling(g_menuCursor);
+        if (h != g_menuCursor)
+            g_menuCursor = h;
+        else
+            g_menuCursor = Menu_FindFirstChild(g_menuPages[g_menuCursor].parent);
+    }
+}
+
+/* draws the current page and runs it; readInput 0 leaves the pad alone (Menu_Draw: a caller with its own input) */
+static u32 Menu_Run(s32 layout, u8 align, u8 readInput)
 {
     HudElement hud(HudElement::Centre, HudElement::Centre, Text_ElementCentre);
     u32 a = 0;
@@ -236,7 +257,6 @@ u32 Menu_Update(s32 layout, u8 align)
     u8 e = 0;
     MenuPage *f;
     s32 g;
-    s16 h;
     s16 i;
     d = 0;
     if (g_gameFlags & GF_PAUSED)
@@ -301,22 +321,11 @@ u32 Menu_Update(s32 layout, u8 align)
                     DISPATCH(g_menuCursor, MENU_MSG_FOCUS);
                 g_menuLastCursor = g_menuCursor;
             }
-            if (!g) {
-                if (Pad_MenuRepeat((u16)~PAD_UP)) {
-                    Ui_PlayMoveSound();
-                    h = Menu_FindPrevSibling(g_menuCursor);
-                    if (h != g_menuCursor)
-                        g_menuCursor = h;
-                    else
-                        g_menuCursor = Menu_FindLastChild(g_menuPages[g_menuCursor].parent);
-                } else if (Pad_MenuRepeat((u16)~PAD_DOWN)) {
-                    Ui_PlayMoveSound();
-                    h = Menu_FindNextSibling(g_menuCursor);
-                    if (h != g_menuCursor)
-                        g_menuCursor = h;
-                    else
-                        g_menuCursor = Menu_FindFirstChild(g_menuPages[g_menuCursor].parent);
-                }
+            if (!g && readInput) {
+                if (Pad_MenuRepeat((u16)~PAD_UP))
+                    Menu_MoveCursor(-1);
+                else if (Pad_MenuRepeat((u16)~PAD_DOWN))
+                    Menu_MoveCursor(1);
                 switch (g_menuPages[g_menuCursor].kind) {
                     case MENU_KIND_PAGE:
                         if (Pad_MenuPressed((u16)~PAD_CROSS)) {
@@ -363,6 +372,16 @@ u32 Menu_Update(s32 layout, u8 align)
     Text_SetColor(0x4bccff);
     return a;
 }
+u32 Menu_Update(s32 layout, u8 align)
+{
+    return Menu_Run(layout, align, 1);
+}
+
+u32 Menu_Draw(s32 layout, u8 align)
+{
+    return Menu_Run(layout, align, 0);
+}
+
 void Menu_Close()
 {
     if (g_menuCapture) {

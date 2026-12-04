@@ -45,6 +45,8 @@ static const InputContextDef *const s_contexts[ICTX_COUNT] = {
     &g_inputCtxCannon,   /* ICTX_CANNON */
     &g_inputCtxCatapult, /* ICTX_CATAPULT */
     &g_inputCtxTelescope, /* ICTX_TELESCOPE */
+    &g_inputCtxCamShot,  /* ICTX_CAMSHOT */
+    &g_inputCtxTextBox,  /* ICTX_TEXTBOX */
 };
 
 /* ---- the state ---- */
@@ -59,6 +61,8 @@ static struct {
     u32 cur, prev;  /* one bit per action */
     u32 swallowed;  /* held when the context was pushed or uncovered: ignored until released */
     u32 repeated;   /* the actions that repeat this frame */
+    u32 disabled;   /* switched off (Input_SetActionEnabled): read as up */
+    unsigned dpadClaimed; /* PLATFORM_DPAD_* bits the enabled actions are bound to: not read by the d-pad axes */
     s32 repeatMs[INPUT_MAX_ACTIONS];
     InputAxisBindingRef axisBindings[INPUT_MAX_AXES][INPUT_MAX_AXIS_BINDINGS];
     struct {
@@ -201,8 +205,9 @@ const InputAxisBindingRef *Input_AxisBinding(u8 ctx, u8 axis, u8 k)
     return &s_state[ctx].axisBindings[axis][k];
 }
 
-/* one axis binding: its vector and strength (stick-like sources), or its motion (the mouse) */
-static u16 Input_AxisBindingValue(const InputAxisBindingRef *b, s32 *x, s32 *y, s32 *dx, s32 *dy)
+/* one axis binding: its vector and strength (stick-like sources), or its motion (the mouse); the d-pad without the
+ * directions in dpadClaimed */
+static u16 Input_AxisBindingValue(const InputAxisBindingRef *b, unsigned dpadClaimed, s32 *x, s32 *y, s32 *dx, s32 *dy)
 {
     InputDevice *pad = (InputDevice *)g_inputMgr.joystick;
     InputDevice *mouse = (InputDevice *)g_inputMgr.device3;
@@ -220,7 +225,7 @@ static u16 Input_AxisBindingValue(const InputAxisBindingRef *b, s32 *x, s32 *y, 
         case AXSRC_PAD_DPAD:
             if (!padOk)
                 return 0;
-            dpad = Platform_ReadJoystickDpad();
+            dpad = Platform_ReadJoystickDpad() & ~dpadClaimed;
             return Input_Digital(dpad & PLATFORM_DPAD_UP, dpad & PLATFORM_DPAD_RIGHT, dpad & PLATFORM_DPAD_DOWN,
                                  dpad & PLATFORM_DPAD_LEFT, x, y);
         case AXSRC_MOUSE:
@@ -251,7 +256,8 @@ static void Input_UpdateAxes(u8 c)
         u16 best = 0, strength;
         if (Input_IsTop(c))
             for (k = 0; k < INPUT_MAX_AXIS_BINDINGS; k++) {
-                strength = Input_AxisBindingValue(&s_state[c].axisBindings[ax][k], &x, &y, &dx, &dy);
+                strength =
+                    Input_AxisBindingValue(&s_state[c].axisBindings[ax][k], s_state[c].dpadClaimed, &x, &y, &dx, &dy);
                 if (strength > best) {
                     best = strength;
                     bestX = x;
@@ -320,6 +326,25 @@ static u8 Input_BindingApplies(const InputBindingRef *b, u8 familyOverride)
     return b->family == s_padFamily;
 }
 
+/* the d-pad directions the context's enabled actions are bound to (the ones that apply to the controller in use) */
+static unsigned Input_ClaimedDpad(u8 ctx)
+{
+    const InputContextDef *def = s_contexts[ctx];
+    unsigned claimed = 0;
+    u8 a, k, over;
+    for (a = 0; a < def->actionCount; a++) {
+        if (s_state[ctx].disabled >> a & 1)
+            continue;
+        over = Input_ActionHasFamilyBindings(ctx, a);
+        for (k = 0; k < INPUT_MAX_BINDINGS; k++) {
+            const InputBindingRef *b = &s_state[ctx].bindings[a][k];
+            if (b->source == SRC_PAD_DPAD && Input_BindingApplies(b, over))
+                claimed |= b->code;
+        }
+    }
+    return claimed;
+}
+
 void Input_UpdateActions()
 {
     u8 c, a, k, over;
@@ -333,9 +358,12 @@ void Input_UpdateActions()
         }
         if (def->followsSlot)
             Input_Follow(c);
+        s_state[c].dpadClaimed = Input_ClaimedDpad(c);
         Input_UpdateAxes(c);
         if (Input_IsTop(c))
             for (a = 0; a < def->actionCount; a++) {
+                if (s_state[c].disabled >> a & 1)
+                    continue;
                 over = Input_ActionHasFamilyBindings(c, a);
                 for (k = 0; k < 2; k++) /* the game's, any family */
                     if (Input_BindingApplies(&s_state[c].followed[a][k], over) &&
@@ -436,6 +464,21 @@ u8 Input_Released(u8 ctx, u8 a)
 u8 Input_Repeat(u8 ctx, u8 a)
 {
     return Input_ValidContext(ctx) && a < 32 && (s_state[ctx].repeated >> a & 1);
+}
+
+void Input_SetActionEnabled(u8 ctx, u8 action, u8 on)
+{
+    if (!Input_ValidContext(ctx) || action >= s_contexts[ctx]->actionCount)
+        return;
+    if (on)
+        s_state[ctx].disabled &= ~(1u << action);
+    else
+        s_state[ctx].disabled |= 1u << action;
+}
+
+u8 Input_ActionEnabled(u8 ctx, u8 action)
+{
+    return Input_ValidContext(ctx) && action < s_contexts[ctx]->actionCount && !(s_state[ctx].disabled >> action & 1);
 }
 
 /* ---- bindings ---- */
@@ -586,8 +629,9 @@ void Input_RebindMoveKey(u8 ctx, u8 direction, u16 dik)
 
 /* ---- saving the player's bindings: CfgGame\<saveName>, binary ----
  * u8 version, action count, bindings per action, axis count, bindings per axis; then every binding as u8 source,
- * u8 family, u16 code; then every axis binding as u8 source, u8 0, u16 keys[4]. A save that does not match the
- * context's shape (another version of the game) is ignored: the defaults stay. */
+ * u8 family, u16 code; then every axis binding as u8 source, u8 0, u16 keys[4]. A context's actions are only ever
+ * added at the end, so a save with fewer actions (from before some were added) is read for the ones it has and the
+ * newer ones keep their defaults; any other mismatch (another version of the game) is ignored: the defaults stay. */
 #define INPUT_SAVE_VERSION 1
 #define INPUT_SAVE_MAX (5 + INPUT_MAX_ACTIONS * INPUT_MAX_BINDINGS * 4 + INPUT_MAX_AXES * INPUT_MAX_AXIS_BINDINGS * 10)
 
@@ -638,20 +682,21 @@ u8 Input_LoadBindings(u8 ctx)
     u8 data[INPUT_SAVE_MAX];
     const u8 *p = data;
     unsigned type = 0, size = sizeof(data);
-    u8 a, k, i, ok;
+    u8 a, k, i, ok, saved;
     SaveKey *key;
     if (!Input_ValidContext(ctx) || !(def = s_contexts[ctx])->saveName || !Save_KeyExists("CfgGame") ||
         !(key = Save_OpenKey("CfgGame")))
         return 0;
     ok = Save_QueryValue(key, def->saveName, &type, data, &size) == SAVE_OK && type == 3 && size >= 5 &&
-         data[0] == INPUT_SAVE_VERSION && data[1] == def->actionCount && data[2] == INPUT_MAX_BINDINGS &&
+         data[0] == INPUT_SAVE_VERSION && data[1] <= def->actionCount && data[2] == INPUT_MAX_BINDINGS &&
          data[3] == def->axisCount && data[4] == INPUT_MAX_AXIS_BINDINGS &&
-         size == 5u + def->actionCount * INPUT_MAX_BINDINGS * 4u + def->axisCount * INPUT_MAX_AXIS_BINDINGS * 10u;
+         size == 5u + data[1] * INPUT_MAX_BINDINGS * 4u + def->axisCount * INPUT_MAX_AXIS_BINDINGS * 10u;
     Save_CloseKey(key);
     if (!ok)
         return 0;
+    saved = data[1];
     p += 5;
-    for (a = 0; a < def->actionCount; a++)
+    for (a = 0; a < saved; a++)
         for (k = 0; k < INPUT_MAX_BINDINGS; k++, p += 4) {
             s_state[ctx].bindings[a][k].source = p[0];
             s_state[ctx].bindings[a][k].family = p[1];

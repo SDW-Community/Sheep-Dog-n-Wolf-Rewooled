@@ -1,8 +1,9 @@
 /*
  * WolfTrap (class 81, CLASSID 81 "WolfTrap", vtable, sizeof 0xa0) - the snap trap that catches Ralph (or the
  * Robot, class 0x65). Idle it answers MSG_QUERY_ACTION with 0x19; MSG_USE (1) from the victim snaps it shut: the
- * victim is frozen, snapped to the trap, and Sam and the Bell are both sent msg 0x33 (the alarm). Six PAD_CROSS
- * presses inside one 0x400 ms window open it again (state 2, 5.12 s), after which it re-arms at its home position.
+ * victim is frozen, snapped to the trap, and Sam and the Bell are both sent msg 0x33 (the alarm). Six presses of
+ * Action (GA_ACTION: the disc's Cross slot) inside one 0x400 ms window open it again (state 2, 5.12 s), after which it
+ * re-arms at its home position.
  * */
 
 #define SDW_MEMBERS_ScnObject            \
@@ -34,10 +35,7 @@ u32 Anim_Start(Instance *inst, Animator *animator, u16 id, u32 opts); /* (used b
 
 s32 Scenaric_FindByClass(u16 classId, ScnObject **out, s32 max);
 
-#include "../engine/input.h"
-#define g_padCurButtons (g_pad.cur.buttons)
-
-#define g_padPrevButtons (g_pad.prev.buttons)
+#include "../engine/input/input_actions.h"
 
 extern s32 g_dtMs;
 
@@ -63,14 +61,13 @@ void WolfTrap::Reset()
     victimFrozen = 0;
 }
 
-/* vtable +0x04: state 1 counts PAD_CROSS press edges (each relayed to the victim as msg 0x40) and opens
- * at 6 within a 0x400 ms window; state 2 re-arms when its timer runs out; state 3 retries the freeze. */
+/* vtable +0x04: state 1 counts struggles (Action presses, Ralph's and the Robot's alike: Gameplay_ActionPressed),
+ * each relayed to the victim as msg 0x40, and opens at 6 within a 0x400 ms window; state 2 re-arms when its timer runs out; state 3 retries the freeze. */
 void WolfTrap::Update()
 {
     switch (state) {
         case WOLFTRAP_ST_CAUGHT:
-            if (!(g_padCurButtons & ~g_inputMap[INPUT_SLOT_CROSS]) &&
-                (g_padPrevButtons & ~g_inputMap[INPUT_SLOT_CROSS])) {
+            if (Gameplay_ActionPressed()) {
                 pVictim->HandleMessage(this, MSG_STRUGGLE, 0);
                 struggleCount++;
             }

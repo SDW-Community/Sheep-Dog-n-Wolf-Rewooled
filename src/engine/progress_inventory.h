@@ -9,6 +9,7 @@ class ScnObject;
 void InvWheel_Draw(s16 angle, u8 crayonFrame, s32 slideY);
 void InvWheel_DrawSlot(u16 classId, s32 x, s32 y, u32 color, u8 crayonFrame);
 s32 InvWheel_IsRotating();
+void InvWheel_SlotSize(s32 *w, s32 *h);
 void InvWheel_Render();
 void Inventory_Add(ScnObject *obj);
 void Inventory_ClearSelection();

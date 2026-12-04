@@ -72,7 +72,7 @@ void Menu_BuildList(MenuPage *pages, Menu *menu, s8 count, const MenuHandler *ha
 void Dialogue_SetBoxActive(s32 active);
 void Dialogue_Reset();
 u8 Dialogue_Say(const char *text, s32 voiceId, ScnObject *speaker, u32 arg);
-void Ui_DrawMenuBox(MenuBox *box);
+#include "../engine/interface.h"
 
 extern Wolf *g_pWolf;
 extern s32 g_dtMs;             /* g_dt * 1000 >> 12 */
@@ -153,6 +153,7 @@ void PorkyLevel01::HideSalads()
  * cinematic has the Wolf ready), then the state machine, the animation, and the end of the talk guard. */
 void PorkyLevel01::Update()
 {
+    s32 answer;
     u8 row;
     ScnObject *nearSheep;
     u32 i;
@@ -215,18 +216,19 @@ void PorkyLevel01::Update()
             g_pPorkyLevel01 = this;
             Dialogue_SetBoxActive(1);
             Ui_DrawMenuBox(&questionBox);
-            if (questionBox.fits) {
-                if (!menuJustOpened && Pad_MenuPressed((u16)~PAD_CROSS) && g_letterboxState == LETTERBOX_OPEN) {
-                    row = questionBox.cursorRow;
+            answer = Ui_MenuBoxAnswer(&questionBox);
+            if (answer >= 0) {
+                if (!menuJustOpened && g_letterboxState == LETTERBOX_OPEN) {
+                    row = (u8)answer;
                     SetState(PORKY01_ST_TALK, Text_GetClassString(Scn_GetPropS32(Record(), 4) + row),
                              g_porkyLevel01AnswerVoices[row]);
-                } else if (Pad_MenuPressed((u16)~PAD_TRIANGLE)) {
-                    if (wolfFrozen)
-                        g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
-                    wolfFrozen = 0;
-                    Dialogue_Reset();
-                    SetState(PORKY01_ST_IDLE, 0, 0);
                 }
+            } else if (answer == UI_BOX_CANCELLED) {
+                if (wolfFrozen)
+                    g_pWolf->HandleMessage(this, MSG_UNFREEZE, 0);
+                wolfFrozen = 0;
+                Dialogue_Reset();
+                SetState(PORKY01_ST_IDLE, 0, 0);
             }
             break;
     }

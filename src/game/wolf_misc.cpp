@@ -17,6 +17,7 @@ class Instance;
 struct Animator;
 #include "../objects/animation.h"
 #include "../engine/progress_inventory.h"
+#include "../engine/inventory_hotbar.h"
 #include "../platform/platform.h"
 #include "wolf_api.h"
 #include "../engine/input/input_actions.h"
@@ -805,10 +806,31 @@ static s32 s_wheelScrollCloseMs;     /* time left before a mouse-opened wheel cl
  * button is not bound to an action in the controls menu) */
 #define INVWHEEL_STOW_MOUSE_BUTTON 1
 
+/* the class in hand, the costume worn, or the item on its way to the hand (CLASSID_NONE: empty hands), for the hotbar */
+u16 Wolf::EquippedClass()
+{
+    ScnObject *coming;
+    if (heldObject)
+        return heldObject->GetClassId();
+    switch (modelSet) {
+        case WMS_SHEEPCOSTUME:
+            return CLASSID_SHEEPCOSTUME;
+        case WMS_RABBITCOSTUME:
+            return CLASSID_RABBITCOSTUME;
+        case WMS_GHOSTCOSTUME:
+            return CLASSID_GHOSTCOSTUME;
+    }
+    if ((flags & WOLF_FB_EQUIP_PENDING) && (coming = Inventory_GetSelectedObject()) != 0)
+        return coming->GetClassId();
+    return CLASSID_NONE;
+}
+
 /* the item wheel, every frame from Wolf_Update. On foot: the inventory button's press edge opens the wheel
  * when the state has flag 0x100 and Wolf_CanUseInventory; while it is open, left/right turn it (not while it is still
  * rotating) and releasing the button closes it and returns 1 (the caller then calls Wolf_SwapHeldItem(1, 1)); losing
- * the permission closes it with 1 as well. Carrying (mode 1) just closes it. */
+ * the permission closes it with 1 as well. Carrying (mode 1) just closes it.
+ * With the hotbar on (inventory_hotbar.h) there is no wheel: the hotbar chooses (on foot, when a swap is allowed) and
+ * the right mouse button still puts the item away. */
 s32 Wolf::QuickInventory(Pad *pad)
 {
     u32 wheelOpen;
@@ -821,6 +843,16 @@ s32 Wolf::QuickInventory(Pad *pad)
     s32 wheelX, wheelY;
     Input_Axis2D(ICTX_GAMEPLAY, GX_MOVE, &wheelX, &wheelY); /* turning the wheel: Move left / right */
     result = 0;
+    if (Hotbar_Enabled()) {
+        desc = &g_wolfMoveBank0[mode].states[state];
+        allowed = mode == WOLF_MODE_NORMAL && (desc->flags & WSF_ITEM_WHEEL_OK) && CanUseInventory() &&
+                  CanSwapItem(1) && !(g_gameFlags & GF_ITEM_FLY);
+        if (stowClick && heldObject && allowed) {
+            Inventory_ClearSelection();
+            return 1;
+        }
+        return Hotbar_Update(EquippedClass(), allowed, scroll);
+    }
     switch (mode) {
         case WOLF_MODE_NORMAL:
             desc = &g_wolfMoveBank0[mode].states[state];

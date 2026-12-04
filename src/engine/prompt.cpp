@@ -59,8 +59,6 @@ u8 Dialogue_Say(const char *text, s32 voiceId, ScnObject *speaker, u32 arg);
 s32 Rand_Bounded(s32 bound);
 u16 Text_CountWrappedLines(const char *s);
 void Menu_BuildList(MenuPage *pages, Menu *menu, s8 count, const MenuHandler *handlers);
-void Ui_DrawTextBox(TextBox *box, u16 lineCount);
-void Ui_DrawMenuBox(MenuBox *box);
 uptr *Res_GetValidatedIdList(u16 resId, u16 *outCount);
 u16 Sound_Play(u16 soundId, void *owner, u16 volume, u8 flags, s32 rate);
 
@@ -129,14 +127,16 @@ void Prompt_End()
     }
 }
 
-/* draw the global prompt; CROSS with the bars fully out answers 1 or 2. -1 while pending. */
+/* draw the global prompt; an answer with the bars fully out answers 1 (yes) or 2 (no, or Cancel). -1 while pending. */
 s32 Prompt_Update()
 {
+    s32 answer;
     if (!g_promptActive)
         return g_promptResult;
     Ui_DrawTextBox(&g_promptBox, (u16)g_promptLineCount);
-    if (g_promptBox.fits && Pad_MenuPressed((u16)~PAD_CROSS) && g_letterboxState == LETTERBOX_OPEN) {
-        if (g_promptBox.confirmChoice == PROMPT_CHOICE_1)
+    answer = Ui_TextBoxAnswer(&g_promptBox);
+    if (answer != UI_NO_ANSWER && g_letterboxState == LETTERBOX_OPEN) {
+        if (answer == PROMPT_CHOICE_1)
             g_promptResult = PROMPT_CHOICE_1;
         else
             g_promptResult = PROMPT_CHOICE_2;
@@ -191,22 +191,24 @@ void Dialog_Close(DialogBox *dlg)
     dlg->active = 0;
 }
 
-/* one frame of an open question box: TRIANGLE closes it (1); CROSS picks the highlighted answer (2, once per
+/* one frame of an open question box: Cancel closes it (1); Confirm picks the highlighted answer (2, once per
  * press); else 0. */
 u8 Dialog_Update(DialogBox *dlg)
 {
+    s32 answer;
     Dialogue_SetBoxActive(1);
     Ui_DrawMenuBox(&dlg->drawBox);
+    answer = Ui_MenuBoxAnswer(&dlg->drawBox);
     if (dlg->drawBox.fits) {
-        if (Pad_MenuPressed((u16)~PAD_TRIANGLE)) {
+        if (answer == UI_BOX_CANCELLED) {
             Dialogue_SetBoxActive(0);
             if (g_pWolf)
                 g_pWolf->HandleMessage(dlg->sender, MSG_UNFREEZE, 0);
             Dialog_Close(dlg);
             return DIALOG_CLOSED;
         }
-        if (!dlg->inputLatch && Pad_MenuPressed((u16)~PAD_CROSS)) {
-            dlg->selected = dlg->drawBox.cursorRow;
+        if (!dlg->inputLatch && answer >= 0) {
+            dlg->selected = (u8)answer;
             dlg->inputLatch = 1;
             return DIALOG_PICKED;
         }

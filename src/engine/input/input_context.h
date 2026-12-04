@@ -65,6 +65,8 @@ extern const InputContextDef g_inputCtxDance;
 extern const InputContextDef g_inputCtxCannon;
 extern const InputContextDef g_inputCtxCatapult;
 extern const InputContextDef g_inputCtxTelescope;
+extern const InputContextDef g_inputCtxCamShot;
+extern const InputContextDef g_inputCtxTextBox;
 
 /* the engine's, for a context's postProcess hook */
 u8 Input_KeyDown(u16 code); /* a key (DIK_*) down this frame */

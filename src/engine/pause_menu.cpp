@@ -46,6 +46,7 @@ typedef void (*MenuHandler)(u8 msg, MenuPage *self);
 #include "approach.h"
 #include "mesh.h"
 #include "../platform/save_store.h"
+#include "inventory_hotbar.h"
 extern u32 g_gameFlags;
 extern u32 *g_screenLayerBase; /* 2D draw layers: layer n is g_screenLayerBase + n */
 
@@ -162,6 +163,7 @@ void PauseMenu_QuitConfirm(u8 msg, MenuPage *item);
 void PauseMenu_ItemSoundsEnabled(u8 msg, MenuPage *item);
 void PauseMenu_ItemFog(u8 msg, MenuPage *item);
 static void PauseMenu_ItemMeshOutlines(u8 msg, MenuPage *item);
+static void PauseMenu_ItemItemHotbar(u8 msg, MenuPage *item);
 void PauseMenu_ItemDisplayDone(u8 msg, MenuPage *item);
 void PauseMenu_ItemControlDevice(u8 msg, MenuPage *item);
 void PauseMenu_ItemCameraSpeed(u8 msg, MenuPage *item);
@@ -719,7 +721,7 @@ void PauseMenu_Build()
     Menu_AddItems(padPage, PauseMenu_ItemCameraSpeed, PauseMenu_ItemCameraAcceleration,
                   PauseMenu_ItemInvertCameraJoystick, PauseMenu_ItemLegacyControls, MENU_END);
     Menu_AddItems(rewooledPage, PauseMenu_ItemCameraSpeed, PauseMenu_ItemCameraAcceleration,
-                  PauseMenu_ItemInvertCameraJoystick, PauseMenu_ItemMeshOutlines,
+                  PauseMenu_ItemInvertCameraJoystick, PauseMenu_ItemMeshOutlines, PauseMenu_ItemItemHotbar,
                   PauseMenu_ItemRewooledDone, MENU_END);
     Menu_AddItems(bindPage, PauseMenu_ItemBindUp, PauseMenu_ItemBindRight, PauseMenu_ItemBindDown,
                   PauseMenu_ItemBindLeft, PauseMenu_ItemBindAction, PauseMenu_ItemBindJump,
@@ -936,6 +938,25 @@ static void PauseMenu_ItemMeshOutlines(u8 msg, MenuPage *item)
             break;
         case MENU_MSG_VALUE_CHANGED:
             g_meshOutlinesEnabled ^= 1;
+            Ui_PlayMoveSound();
+            break;
+    }
+}
+
+/* "Item Hotbar": the quick inventory as a row of numbered slots instead of the wheel (Hotbar_SetEnabled, saved at
+ * once like the camera settings) */
+static void PauseMenu_ItemItemHotbar(u8 msg, MenuPage *item)
+{
+    switch (msg) {
+        case MENU_MSG_DRAW_SELECTED:
+            Menu_BuildNavFooter();
+            break;
+        case MENU_MSG_DRAW:
+            Menu_Printf(item, TEXTALIGN_LEFT, "Item Hotbar");
+            Menu_Printf(item, TEXTALIGN_RIGHT, g_onOffNames[Hotbar_Enabled()]);
+            break;
+        case MENU_MSG_VALUE_CHANGED:
+            Hotbar_SetEnabled(!Hotbar_Enabled());
             Ui_PlayMoveSound();
             break;
     }

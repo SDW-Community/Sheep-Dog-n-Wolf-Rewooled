@@ -56,6 +56,26 @@ void Ui_DrawGouraudRect(u32 *layer, s32 x0, s32 y0, s32 x1, s32 y1, u32 c0, u32 
 void Ui_DrawPanelFill(u32 colorRGB, s16 *rect);
 void Ui_DrawRectOutline(s16 *rect, u32 colorRGB);
 void Ui_DrawSubtitleBox(const char *text, const s16 *rect, u16 frameStyle);
+/* ---- the boxes that wait for the player (interface.cpp): ICTX_TEXTBOX is on top while one does ----
+ * Ui_DrawTextBox: a framed text box; when its text and the yes / no rows fit (box->fits) it is a question: the rows
+ * drawn, the box input held and the cursor moved (box->confirmChoice: 1 yes, 0 no).
+ * Ui_DrawMenuBox: the same with its own answer list (box->cursorRow). */
+struct TextBox;
+struct MenuBox;
+void Ui_DrawTextBox(TextBox *box, u16 lineCount);
+void Ui_DrawMenuBox(MenuBox *box);
+/* this frame's answer to the box drawn: the question's 1 yes / 0 no (Confirm on a row; Cancel answers no), the list's
+ * row (Confirm) or UI_BOX_CANCELLED (Cancel); UI_NO_ANSWER while there is none, or the box does not fit */
+#define UI_NO_ANSWER (-1)
+#define UI_BOX_CANCELLED (-2)
+s32 Ui_TextBoxAnswer(const TextBox *box);
+s32 Ui_MenuBoxAnswer(const MenuBox *box);
+/* a message shown (a sign's): holds the box input this frame; whether Confirm or Cancel closed it */
+u8 Ui_MessageDismissed();
+/* holds the box input this frame (the boxes above do it themselves) */
+void Ui_HoldBoxInput();
+/* once a frame after the objects' updates: gives the input back when no box held it this frame */
+void Ui_BoxInputEndFrame();
 
 /* The functions and globals interface.cpp defines, declared once for every file that uses them. */
 
